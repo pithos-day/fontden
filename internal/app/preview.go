@@ -140,9 +140,9 @@ func (a *App) previewSelect(files []archive.File) []archive.File {
 	return out
 }
 
-func (a *App) describe(id int, group string, f archive.File) preview.Font {
+func (a *App) describe(index int, group string, f archive.File) preview.Font {
 	pf := preview.Font{
-		ID: id, Group: group, File: f.Rel, Path: f.Path,
+		ID: index, Group: group, File: f.Rel, Path: f.Path,
 		Format:   strings.TrimPrefix(strings.ToLower(path.Ext(f.Rel)), "."),
 		Family:   strings.TrimSuffix(path.Base(f.Rel), path.Ext(f.Rel)),
 		Features: []string{}, Axes: []sfnt.Axis{},
