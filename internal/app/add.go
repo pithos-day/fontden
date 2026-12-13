@@ -13,6 +13,7 @@ import (
 
 	"github.com/pithos-day/fontden/internal/archive"
 	"github.com/pithos-day/fontden/internal/fetch"
+	"github.com/pithos-day/fontden/internal/fsutil"
 	"github.com/pithos-day/fontden/internal/manifest"
 	"github.com/pithos-day/fontden/internal/selection"
 	"github.com/pithos-day/fontden/internal/sfnt"
@@ -144,7 +145,7 @@ func (a *App) storeOriginal(o AddOptions, srcDir string, e *manifest.Entry) (str
 			return "", err
 		}
 		original = filepath.Join(srcDir, filepath.Base(cached))
-		if err := fetch.LinkOrCopy(cached, original); err != nil {
+		if err := fsutil.LinkOrCopy(cached, original); err != nil {
 			return "", err
 		}
 	default:
@@ -155,18 +156,18 @@ func (a *App) storeOriginal(o AddOptions, srcDir string, e *manifest.Entry) (str
 		original = filepath.Join(srcDir, filepath.Base(o.Input))
 		if st.IsDir() {
 			e.Source = manifest.Source{Type: manifest.SourceDir, Location: o.Input}
-			if err := fetch.CopyDir(o.Input, original); err != nil {
+			if err := fsutil.CopyDir(o.Input, original); err != nil {
 				return "", err
 			}
 		} else {
 			e.Source = manifest.Source{Type: manifest.SourceFile, Location: o.Input}
-			if err := fetch.CopyFile(o.Input, original); err != nil {
+			if err := fsutil.CopyFile(o.Input, original); err != nil {
 				return "", err
 			}
 		}
 	}
 	if st, err := os.Stat(original); err == nil && st.Mode().IsRegular() {
-		sum, err := fetch.SHA256(original)
+		sum, err := fsutil.SHA256(original)
 		if err != nil {
 			return "", err
 		}
@@ -223,7 +224,7 @@ func (a *App) placeFonts(selected []selection.Candidate, fontDir string, isSingl
 				name = n
 			}
 		}
-		if err := fetch.CopyFile(c.Path, filepath.Join(fontDir, filepath.FromSlash(name))); err != nil {
+		if err := fsutil.CopyFile(c.Path, filepath.Join(fontDir, filepath.FromSlash(name))); err != nil {
 			return nil, err
 		}
 		names = append(names, name)
@@ -251,7 +252,7 @@ func (a *App) collectLicenses(o AddOptions, files []archive.File, licDir string)
 		return lic, nil
 	}
 	for _, f := range archive.Licenses(files) {
-		if err := fetch.CopyFile(f.Path, filepath.Join(licDir, filepath.FromSlash(f.Rel))); err != nil {
+		if err := fsutil.CopyFile(f.Path, filepath.Join(licDir, filepath.FromSlash(f.Rel))); err != nil {
 			return lic, err
 		}
 		lic.Files = append(lic.Files, a.licenseRel(o.ID, f.Rel))
@@ -273,7 +274,7 @@ func copyLicenseFiles(srcs []string, dir string) ([]string, error) {
 			return nil, fmt.Errorf("--license-file に同じ名前のファイル %s が複数あります", name)
 		}
 		used[name] = true
-		if err := fetch.CopyFile(s, filepath.Join(dir, name)); err != nil {
+		if err := fsutil.CopyFile(s, filepath.Join(dir, name)); err != nil {
 			return nil, err
 		}
 		names = append(names, name)
@@ -296,7 +297,7 @@ func (a *App) commit(id, stageDir string) error {
 			a.rollback(id)
 			return err
 		}
-		if err := fetch.Move(mv[0], mv[1]); err != nil {
+		if err := fsutil.Move(mv[0], mv[1]); err != nil {
 			a.rollback(id)
 			return err
 		}
