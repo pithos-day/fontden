@@ -64,17 +64,17 @@ func (a *App) Add(o AddOptions) error {
 		if err := os.MkdirAll(a.Paths.Root(), 0o755); err != nil {
 			return err
 		}
-		stage, err := os.MkdirTemp(a.Paths.Root(), ".stage-")
+		stageDir, err := os.MkdirTemp(a.Paths.Root(), ".stage-")
 		if err != nil {
 			return err
 		}
-		defer os.RemoveAll(stage)
+		defer os.RemoveAll(stageDir)
 
-		entry, err := a.stage(o, stage)
+		entry, err := a.buildEntry(o, stageDir)
 		if err != nil {
 			return err
 		}
-		if err := a.commit(o.ID, stage); err != nil {
+		if err := a.commit(o.ID, stageDir); err != nil {
 			return err
 		}
 		m.Entries[o.ID] = entry
@@ -95,15 +95,43 @@ func (a *App) Add(o AddOptions) error {
 	return nil
 }
 
-// stage は一時ディレクトリに source / fonts / licenses を組み立てる。
-func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
-	srcDir := filepath.Join(stage, "source")
-	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+// buildEntry は一時ディレクトリ stageDir に source / fonts / licenses を組み立て、
+// マニフェストに書くエントリを返す。
+func (a *App) buildEntry(o AddOptions, stageDir string) (*manifest.Entry, error) {
+	e := &manifest.Entry{AddedAt: a.Now().Format(time.RFC3339)}
+	original, err := a.storeOriginal(o, filepath.Join(stageDir, "source"), e)
+	if err != nil {
 		return nil, err
 	}
-	e := &manifest.Entry{AddedAt: a.Now().Format(time.RFC3339)}
 
-	// 元のファイルを手に入れて保管する。
+	// 中のフォントとライセンスを取り出す。
+	files, err := archive.Open(original, filepath.Join(stageDir, "extract"))
+	if err != nil {
+		return nil, err
+	}
+	selected, err := a.selectFonts(archive.Fonts(files), o)
+	if err != nil {
+		return nil, err
+	}
+
+	isSingleURLFont := e.Source.Type == manifest.SourceURL && !archive.IsZip(original)
+	e.Files, err = a.placeFonts(selected, filepath.Join(stageDir, "fonts"), isSingleURLFont)
+	if err != nil {
+		return nil, err
+	}
+	e.License, err = a.collectLicenses(o, files, filepath.Join(stageDir, "licenses"))
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// storeOriginal は元のファイルを手に入れて srcDir に保管し、そのパスを返す。
+// e の Source と Original を埋める。
+func (a *App) storeOriginal(o AddOptions, srcDir string, e *manifest.Entry) (string, error) {
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		return "", err
+	}
 	var original string
 	switch {
 	case fetch.IsURL(o.Input):
@@ -112,45 +140,44 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 		// 重複などで止まっても、--include / --exclude を付けてやり直すときに落とし直さない。
 		cached, err := fetch.FetchToCache(a.Paths.Cache(), o.Input, a.Log)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		original = filepath.Join(srcDir, filepath.Base(cached))
 		if err := fetch.LinkOrCopy(cached, original); err != nil {
-			return nil, err
+			return "", err
 		}
 	default:
 		st, err := os.Stat(o.Input)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		original = filepath.Join(srcDir, filepath.Base(o.Input))
 		if st.IsDir() {
 			e.Source = manifest.Source{Type: manifest.SourceDir, Location: o.Input}
 			if err := fetch.CopyDir(o.Input, original); err != nil {
-				return nil, err
+				return "", err
 			}
 		} else {
 			e.Source = manifest.Source{Type: manifest.SourceFile, Location: o.Input}
 			if err := fetch.CopyFile(o.Input, original); err != nil {
-				return nil, err
+				return "", err
 			}
 		}
 	}
 	if st, err := os.Stat(original); err == nil && st.Mode().IsRegular() {
 		sum, err := fetch.SHA256(original)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		e.Source.SHA256 = sum
 	}
 	e.Original = a.Paths.Rel(filepath.Join(a.Paths.Sources(o.ID), filepath.Base(original)))
+	return original, nil
+}
 
-	// 中のフォントとライセンスを取り出す。
-	files, err := archive.Open(original, filepath.Join(stage, "extract"))
-	if err != nil {
-		return nil, err
-	}
-	fonts := archive.Fonts(files)
+// selectFonts は --include / --exclude と重複の規則で入れるフォントを選び、
+// インストール済みのフォントと重ならないことを確かめる。
+func (a *App) selectFonts(fonts []archive.File, o AddOptions) ([]selection.Candidate, error) {
 	if len(fonts) == 0 {
 		return nil, errors.New("フォント（ttf / otf / ttc / otc / woff / woff2）が見つかりません")
 	}
@@ -165,7 +192,6 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 		return nil, errors.New("入れるフォントが 1 つも残りませんでした（--include / --exclude を確かめてください）")
 	}
 
-	// 既存のフォントとの重複を調べる。
 	installed, err := a.Prober.List()
 	if err != nil {
 		return nil, err
@@ -174,21 +200,23 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 		return nil, fmt.Errorf("インストール済みのフォントと（ファミリー名, スタイル）が重なるので止めます:\n  %s",
 			strings.Join(c, "\n  "))
 	}
+	return res.Selected, nil
+}
 
-	// フォントを平らに置く。名前がぶつかったものだけ相対パスを保つ。
-	// URL から落とした単体のフォントは、PostScript 名から名前を付ける。
-	fontDir := filepath.Join(stage, "fonts")
-	urlFont := e.Source.Type == manifest.SourceURL && !archive.IsZip(original)
-	count := map[string]int{}
-	for _, c := range res.Selected {
-		count[path.Base(c.Rel)]++
+// placeFonts はフォントを fontDir に平らに置き、置いた名前を返す。名前がぶつかったものだけ相対パスを保つ。
+// isSingleURLFont なら、URL から落とした単体のフォントとして PostScript 名から名前を付ける。
+func (a *App) placeFonts(selected []selection.Candidate, fontDir string, isSingleURLFont bool) ([]string, error) {
+	baseNameCount := map[string]int{}
+	for _, c := range selected {
+		baseNameCount[path.Base(c.Rel)]++
 	}
-	for _, c := range res.Selected {
+	var names []string
+	for _, c := range selected {
 		name := path.Base(c.Rel)
-		if count[name] > 1 {
+		if baseNameCount[name] > 1 {
 			name = c.Rel
 		}
-		if urlFont {
+		if isSingleURLFont {
 			if n := psFileName(c.Path, name); n != name {
 				a.logf("URL から付いた名前 %s の代わりに、PostScript 名から %s とします", name, n)
 				name = n
@@ -197,42 +225,41 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 		if err := fetch.CopyFile(c.Path, filepath.Join(fontDir, filepath.FromSlash(name))); err != nil {
 			return nil, err
 		}
-		e.Files = append(e.Files, name)
+		names = append(names, name)
 		a.logf("フォント: %s", name)
 	}
+	return names, nil
+}
 
-	// ライセンス。
+// collectLicenses はライセンスの SPDX 式を決め、本文のファイルを licDir に置く。
+// --license-file がなければ、入力の中のライセンスらしいファイルを置く。
+func (a *App) collectLicenses(o AddOptions, files []archive.File, licDir string) (manifest.License, error) {
+	lic := manifest.License{ID: o.License, Files: []string{}}
 	if o.License == "" {
-		e.License.ID = "NOASSERTION"
+		lic.ID = "NOASSERTION"
 		a.logf("警告: --license がないので、ライセンスを NOASSERTION として記録します（fontden edit %s --license <SPDX式> で直せます）", o.ID)
-	} else {
-		e.License.ID = o.License
 	}
-	licDir := filepath.Join(stage, "licenses")
 	if len(o.LicenseFiles) > 0 {
 		names, err := copyLicenseFiles(o.LicenseFiles, licDir)
 		if err != nil {
-			return nil, err
+			return lic, err
 		}
 		for _, n := range names {
-			e.License.Files = append(e.License.Files, a.licenseRel(o.ID, n))
+			lic.Files = append(lic.Files, a.licenseRel(o.ID, n))
 		}
-	} else {
-		for _, f := range archive.Licenses(files) {
-			if err := fetch.CopyFile(f.Path, filepath.Join(licDir, filepath.FromSlash(f.Rel))); err != nil {
-				return nil, err
-			}
-			e.License.Files = append(e.License.Files, a.licenseRel(o.ID, f.Rel))
-			a.logf("ライセンスらしいファイルを保管: %s", f.Rel)
-		}
-		if len(e.License.Files) == 0 {
-			a.logf("警告: ライセンスのファイルが見つかりません（--license-file で指定できます）")
-		}
+		return lic, nil
 	}
-	if e.License.Files == nil {
-		e.License.Files = []string{}
+	for _, f := range archive.Licenses(files) {
+		if err := fetch.CopyFile(f.Path, filepath.Join(licDir, filepath.FromSlash(f.Rel))); err != nil {
+			return lic, err
+		}
+		lic.Files = append(lic.Files, a.licenseRel(o.ID, f.Rel))
+		a.logf("ライセンスらしいファイルを保管: %s", f.Rel)
 	}
-	return e, nil
+	if len(lic.Files) == 0 {
+		a.logf("警告: ライセンスのファイルが見つかりません（--license-file で指定できます）")
+	}
+	return lic, nil
 }
 
 // copyLicenseFiles はライセンスファイルを dir に置き、置いた名前を返す。
@@ -254,11 +281,11 @@ func copyLicenseFiles(srcs []string, dir string) ([]string, error) {
 }
 
 // commit は組み立てたものを所定の場所へ移す。
-func (a *App) commit(id, stage string) error {
+func (a *App) commit(id, stageDir string) error {
 	moves := [][2]string{
-		{filepath.Join(stage, "source"), a.Paths.Sources(id)},
-		{filepath.Join(stage, "fonts"), a.Paths.Fonts(id)},
-		{filepath.Join(stage, "licenses"), a.Paths.Licenses(id)},
+		{filepath.Join(stageDir, "source"), a.Paths.Sources(id)},
+		{filepath.Join(stageDir, "fonts"), a.Paths.Fonts(id)},
+		{filepath.Join(stageDir, "licenses"), a.Paths.Licenses(id)},
 	}
 	for _, mv := range moves {
 		if _, err := os.Stat(mv[0]); errors.Is(err, fs.ErrNotExist) {
