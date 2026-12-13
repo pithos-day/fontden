@@ -43,6 +43,7 @@ $XDG_CACHE_HOME/fontden/<URL の SHA-256>/             # preview で落とした
 - URL から落とした単体のフォントは、PostScript 名に元の拡張子を付けた名前（例: `ShipporiAntique-Regular.ttf`）で `fonts/` に置く。Google Fonts のように URL の末尾が意味のない文字列でも、読める名前になる。PostScript 名が読めなければ（woff2 など）URL から付いた名前を使う。`sources/` の元のファイルは URL から付いた名前のまま。
 - フォントは `fonts/fontden/<id>/` の直下に置く。ファイル名がぶつかったときだけ zip 内の相対パスを保つ。
 - zip のエントリ名が UTF-8 でなければ Shift_JIS として読む。`..` や絶対パスを含む zip は拒否する。
+- 展開すると巨大になる zip でディスクを使い切らないよう、上限を超えたら止める: フォント 1 ファイル 256 MiB・ライセンスらしいファイル 1 つ 16 MiB・合計 2 GiB・ファイル数 10,000。URL から落とすファイルも 2 GiB まで。
 - 途中で止まったときは何も残さない。
 
 ## 重複の扱い

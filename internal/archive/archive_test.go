@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/text/encoding/japanese"
@@ -87,5 +88,45 @@ func TestWalkFollowsSymlinkedRoot(t *testing.T) {
 	}
 	if len(files) != 1 || files[0].Rel != "sub/A.ttf" {
 		t.Fatalf("files = %+v", files)
+	}
+}
+
+// setLimits は展開の上限をテストの間だけ差し替える。
+func setLimits(t *testing.T, font, license, total int64, entries int) {
+	t.Helper()
+	f, l, tt, e := maxFontSize, maxLicenseSize, maxTotalSize, maxEntries
+	maxFontSize, maxLicenseSize, maxTotalSize, maxEntries = font, license, total, entries
+	t.Cleanup(func() { maxFontSize, maxLicenseSize, maxTotalSize, maxEntries = f, l, tt, e })
+}
+
+func TestExtractLimits(t *testing.T) {
+	// writeZip はどのエントリにも 4 バイト書く。
+	two := []*zip.FileHeader{{Name: "A.ttf"}, {Name: "B.ttf"}, {Name: "LICENSE"}}
+	tests := []struct {
+		name                 string
+		font, license, total int64
+		entries              int
+		wantErr              string
+	}{
+		{"上限の中", 4, 4, 12, 3, ""},
+		{"フォントが大きい", 3, 4, 100, 10, "A.ttf"},
+		{"ライセンスが大きい", 4, 3, 100, 10, "LICENSE"},
+		{"合計が大きい", 4, 4, 10, 10, "合計"},
+		{"ファイルが多い", 4, 4, 100, 2, "個を超える"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setLimits(t, tt.font, tt.license, tt.total, tt.entries)
+			files, err := Extract(writeZip(t, two), t.TempDir())
+			if tt.wantErr == "" {
+				if err != nil || len(files) != 3 {
+					t.Fatalf("files = %v, err = %v", files, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+		})
 	}
 }

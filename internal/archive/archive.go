@@ -117,7 +117,19 @@ func cleanRel(name string) (string, error) {
 	return c, nil
 }
 
+// 展開の上限。展開すると巨大になる zip（zip 爆弾）でディスクを使い切らないようにする。
+// フォントは CJK の Super OTC（100 MB 超）でも収まる大きさにする。テストで差し替える。
+var (
+	maxFontSize    int64 = 256 << 20 // フォント 1 ファイル
+	maxLicenseSize int64 = 16 << 20  // ライセンスらしいファイル 1 つ
+	maxTotalSize   int64 = 2 << 30   // 展開の合計
+	maxEntries           = 10000     // 取り出すファイルの数
+)
+
+func mib(n int64) string { return fmt.Sprintf("%d MiB", n>>20) }
+
 // Extract は zip から、フォントとライセンスらしいファイルを dest に取り出す。
+// 上限（maxFontSize など）を超えるとエラーにする。
 func Extract(zipPath, dest string) ([]File, error) {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -125,6 +137,7 @@ func Extract(zipPath, dest string) ([]File, error) {
 	}
 	defer r.Close()
 	var files []File
+	var total int64
 	seen := map[string]bool{}
 	for _, zf := range r.File {
 		if zf.FileInfo().IsDir() || !zf.Mode().IsRegular() {
@@ -138,34 +151,57 @@ func Extract(zipPath, dest string) ([]File, error) {
 			continue
 		}
 		seen[rel] = true
+		if len(files) >= maxEntries {
+			return nil, fmt.Errorf("zip に取り出すファイルが %d 個を超えるので止めます", maxEntries)
+		}
+		limit := maxLicenseSize
+		if IsFont(rel) {
+			limit = maxFontSize
+		}
+		// ヘッダーの大きさは偽れるので、先に弾くだけに使い、書くときにも数える。
+		if zf.UncompressedSize64 > uint64(limit) {
+			return nil, fmt.Errorf("zip の %s が %s を超えるので止めます", rel, mib(limit))
+		}
+		allowed := min(limit, maxTotalSize-total)
 		out := filepath.Join(dest, filepath.FromSlash(rel))
-		if err := writeEntry(zf, out); err != nil {
+		n, err := writeEntry(zf, out, allowed)
+		if err != nil {
 			return nil, err
 		}
+		if n > allowed {
+			if allowed < limit {
+				return nil, fmt.Errorf("zip を展開すると合計 %s を超えるので止めます（%s まで）", mib(maxTotalSize), rel)
+			}
+			return nil, fmt.Errorf("zip の %s が %s を超えるので止めます", rel, mib(limit))
+		}
+		total += n
 		files = append(files, File{Rel: rel, Path: out})
 	}
 	sortFiles(files)
 	return files, nil
 }
 
-func writeEntry(zf *zip.File, out string) error {
+// writeEntry は zip のエントリを out に書き、書いた大きさを返す。
+// limit より 1 バイトだけ多く書いたところで止めるので、戻り値が limit を超えたら上限を超えている。
+func writeEntry(zf *zip.File, out string, limit int64) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return err
+		return 0, err
 	}
 	rc, err := zf.Open()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer rc.Close()
 	w, err := os.OpenFile(out, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if _, err := io.Copy(w, rc); err != nil {
+	n, err := io.Copy(w, io.LimitReader(rc, limit+1))
+	if err != nil {
 		w.Close()
-		return fmt.Errorf("%s を展開できません: %w", zf.Name, err)
+		return n, fmt.Errorf("%s を展開できません: %w", zf.Name, err)
 	}
-	return w.Close()
+	return n, w.Close()
 }
 
 // Walk はディレクトリの中の、フォントとライセンスらしいファイルを列挙する。

@@ -47,6 +47,9 @@ func Cached(cacheRoot, u string) string {
 
 var client = &http.Client{Timeout: 10 * time.Minute}
 
+// maxDownloadSize は落とすファイルの大きさの上限。テストで差し替える。
+var maxDownloadSize int64 = 2 << 30
+
 // Download は URL を dir に落とし、そのパスを返す。
 // ファイル名は Content-Disposition か URL のパスから決める。
 func Download(u, dir string, log io.Writer) (string, error) {
@@ -62,6 +65,9 @@ func Download(u, dir string, log io.Writer) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("%s: %s", u, resp.Status)
 	}
+	if resp.ContentLength > maxDownloadSize {
+		return "", fmt.Errorf("%s は %d MiB を超えるので落としません", u, maxDownloadSize>>20)
+	}
 	name := fileName(resp, orig)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -72,9 +78,14 @@ func Download(u, dir string, log io.Writer) (string, error) {
 	}
 	defer os.Remove(tmp.Name())
 	fmt.Fprintf(log, "ダウンロード: %s\n", u)
-	if _, err := io.Copy(tmp, resp.Body); err != nil {
+	n, err := io.Copy(tmp, io.LimitReader(resp.Body, maxDownloadSize+1))
+	if err != nil {
 		tmp.Close()
 		return "", fmt.Errorf("%s を落とせません: %w", u, err)
+	}
+	if n > maxDownloadSize {
+		tmp.Close()
+		return "", fmt.Errorf("%s は %d MiB を超えるので落としません", u, maxDownloadSize>>20)
 	}
 	if err := tmp.Close(); err != nil {
 		return "", err
