@@ -12,11 +12,13 @@ import (
 // Pattern は fontconfig が返す 1 つのフォントのパターン。
 // TTC や可変フォントでは 1 ファイルから複数のパターンが出る。
 type Pattern struct {
-	File     string
-	Index    int
-	Variable bool
-	Families []string // 全言語の名前
-	Styles   []string
+	File        string
+	Index       int
+	Variable    bool
+	Families    []string // 全言語の名前
+	Styles      []string
+	FamilyLangs []string // Families と同じ順の言語（en・ja など）
+	StyleLangs  []string
 }
 
 // Name は（ファミリー名, スタイル）の組を正規化した文字列。
@@ -27,16 +29,42 @@ func (n Name) String() string { return n.Family + " / " + n.Style }
 func norm(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // Names はパターンの（ファミリー名, スタイル）の組をすべて返す。
+//
+// fontconfig はファミリー名とスタイルを、言語付きの並びで別々に返す。
+// たとえば Fira Code Light は family = [Fira Code, Fira Code Light]、style = [Light, Regular] で、
+// 前が typographic な名前、後ろが従来の（RIBBI の）名前になっている。
+// すべての組み合わせを作ると（Fira Code, Regular）のような偽の組ができるので、
+// 同じ言語の中で同じ順番のものを組にする。同じ言語のスタイルがなければ、最初のスタイルと組にする。
 // スタイルが空のもの（可変フォントの全体を表すパターン）は返さない。
 func (p Pattern) Names() []Name {
-	var out []Name
-	for _, f := range p.Families {
-		for _, s := range p.Styles {
-			if norm(f) == "" || norm(s) == "" {
-				continue
-			}
-			out = append(out, Name{norm(f), norm(s)})
+	if len(p.Styles) == 0 {
+		return nil
+	}
+	lang := func(langs []string, i int) string {
+		if i < len(langs) {
+			return langs[i]
 		}
+		return ""
+	}
+	stylesByLang := map[string][]string{}
+	for i, s := range p.Styles {
+		l := lang(p.StyleLangs, i)
+		stylesByLang[l] = append(stylesByLang[l], s)
+	}
+	seenLang := map[string]int{}
+	var out []Name
+	for i, f := range p.Families {
+		l := lang(p.FamilyLangs, i)
+		k := seenLang[l]
+		seenLang[l]++
+		style := p.Styles[0]
+		if ss := stylesByLang[l]; len(ss) > 0 {
+			style = ss[min(k, len(ss)-1)]
+		}
+		if norm(f) == "" || norm(style) == "" {
+			continue
+		}
+		out = append(out, Name{norm(f), norm(style)})
 	}
 	return out
 }
@@ -63,22 +91,25 @@ const (
 
 // format は file・index・variable・family・style を 1 行で出す fc の書式。
 var format = "%{file}" + rs + "%{index}" + rs + "%{variable}" + rs +
-	"%{[]family{%{family}" + us + "}}" + rs + "%{[]style{%{style}" + us + "}}\n"
+	"%{[]family{%{family}" + us + "}}" + rs + "%{[]style{%{style}" + us + "}}" + rs +
+	"%{[]familylang{%{familylang}" + us + "}}" + rs + "%{[]stylelang{%{stylelang}" + us + "}}\n"
 
 func parse(out []byte) []Pattern {
 	var ps []Pattern
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Split(line, rs)
-		if len(f) != 5 {
+		if len(f) != 7 {
 			continue
 		}
 		idx, _ := strconv.Atoi(f[1])
 		ps = append(ps, Pattern{
-			File:     f[0],
-			Index:    idx,
-			Variable: f[2] == "True",
-			Families: split(f[3]),
-			Styles:   split(f[4]),
+			File:        f[0],
+			Index:       idx,
+			Variable:    f[2] == "True",
+			Families:    split(f[3]),
+			Styles:      split(f[4]),
+			FamilyLangs: split(f[5]),
+			StyleLangs:  split(f[6]),
 		})
 	}
 	return ps
