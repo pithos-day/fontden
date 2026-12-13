@@ -38,3 +38,11 @@ func TestValidID(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadRejectsBadID(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "manifest.json")
+	os.WriteFile(p, []byte(`{"version":1,"entries":{"..":{}}}`), 0o644)
+	if _, err := Load(p); err == nil {
+		t.Fatal("ID \"..\" が通りました")
+	}
+}

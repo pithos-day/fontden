@@ -83,6 +83,12 @@ func Load(path string) (*Manifest, error) {
 	if m.Entries == nil {
 		m.Entries = map[string]*Entry{}
 	}
+	for id := range m.Entries {
+		// ID はパスの一部になるので、手で書き換えたマニフェストでも外へ出ないようにする。
+		if err := ValidID(id); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
 	return m, nil
 }
 
