@@ -54,6 +54,9 @@ func TestHandler(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "font/woff2" {
 		t.Fatalf("/font/0: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
+	if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("/font/0: Cache-Control = %q", cc)
+	}
 	for _, path := range []string{"/font/1", "/font/-1", "/font/x"} {
 		if get(t, h, host, path).StatusCode != 404 {
 			t.Errorf("%s が 404 になりません", path)

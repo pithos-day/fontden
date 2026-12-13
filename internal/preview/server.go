@@ -103,7 +103,6 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /", http.FileServerFS(web))
 	mux.HandleFunc("GET /api/fonts", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(s.fonts)
 	})
 	mux.HandleFunc("GET /font/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +130,9 @@ func (s *Server) guard(h http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// ポートが固定なので、/font/0 などの URL は起動ごとに別のフォントを指す。
+		// ブラウザが前の起動のフォントを使わないよう、キャッシュさせない。
+		w.Header().Set("Cache-Control", "no-store")
 		h.ServeHTTP(w, r)
 	})
 }
