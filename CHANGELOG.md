@@ -1,0 +1,23 @@
+# Changelog
+
+このプロジェクトの主な変更を記録する。形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に、バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従う。
+
+## [0.1.0] - 2026-12-14
+
+最初のリリース。
+
+### Added
+
+- `add`: URL・ローカルのファイル（zip を含む）・ディレクトリからフォント（ttf / otf / ttc / otc / woff / woff2）を入れ、出どころ・SHA-256・ライセンス・ファイルをマニフェストに記録する。
+  - 元のファイルを `sources/<id>/` に、ライセンス本文を `licenses/<id>/` に保管する。
+  - `fc-list` にあるフォントと（ファミリー名, スタイル）が重なったら止める。
+  - 同じ zip の中の同じフォントは otf > ttf > woff2 > woff の順で 1 つ選び、選んだものと外したものをログに出す。`--include` / `--exclude` で選択を変えられる。
+  - `--license-file` を省くと、zip 内の LICENSE・OFL・readme などを拾って保管する。
+  - zip のファイル名が Shift_JIS でも読む。
+- `edit`: ライセンスの SPDX 式とライセンスファイルを変える。
+- `list`: 入れたフォントを一覧にする。
+- `remove`: フォント・元ファイル・ライセンス・マニフェストの記録をまとめて消す。
+- `preview`: `127.0.0.1` で HTTP サーバーを立ててブラウザでフォントを見比べる。入れる前の URL・パスも渡せ、URL はキャッシュして add で使い回す。OpenType の機能と可変フォントの軸を触れる。
+- `orphans`: fontconfig が見るフォントのうち、マニフェストにも xbps のパッケージにも載っていないものを一覧にする。`/var/db/xbps/.*-files.plist` をまとめて読む。
+
+[0.1.0]: https://github.com/pithos-day/fontden/releases/tag/v0.1.0
