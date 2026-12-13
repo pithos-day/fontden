@@ -88,6 +88,11 @@ func skip(rel string) bool {
 	return false
 }
 
+// wanted は取り出す対象（付属物でない、フォントかライセンスらしいファイル）なら true を返す。
+func wanted(rel string) bool {
+	return !skip(rel) && (IsFont(rel) || IsLicense(rel))
+}
+
 func decodeName(f *zip.File) string {
 	name := f.Name
 	if utf8.ValidString(name) {
@@ -129,7 +134,7 @@ func Extract(zipPath, dest string) ([]File, error) {
 		if err != nil {
 			return nil, err
 		}
-		if skip(rel) || !(IsFont(rel) || IsLicense(rel)) || seen[rel] {
+		if !wanted(rel) || seen[rel] {
 			continue
 		}
 		seen[rel] = true
@@ -178,7 +183,7 @@ func Walk(dir string) ([]File, error) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if skip(rel) || !(IsFont(rel) || IsLicense(rel)) {
+		if !wanted(rel) {
 			return nil
 		}
 		files = append(files, File{Rel: rel, Path: p})
