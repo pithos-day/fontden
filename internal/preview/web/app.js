@@ -117,6 +117,14 @@ function setText() {
   applyGlobal();
 }
 
+// featureTitle は機能のタグの説明を返す。
+function featureTitle(tag) {
+  if (FEATURE_NAMES[tag]) return FEATURE_NAMES[tag];
+  if (tag.startsWith("ss")) return "Stylistic Set " + tag.slice(2);
+  if (tag.startsWith("cv")) return "Character Variant " + tag.slice(2);
+  return tag;
+}
+
 function buildFeatures(card) {
   const box = card.el.querySelector(".features");
   const { font } = card;
@@ -135,7 +143,7 @@ function buildFeatures(card) {
   for (const tag of font.features) {
     const label = document.createElement("label");
     label.className = "feature";
-    label.title = FEATURE_NAMES[tag] || (tag.startsWith("ss") ? "Stylistic Set " + tag.slice(2) : tag.startsWith("cv") ? "Character Variant " + tag.slice(2) : tag);
+    label.title = featureTitle(tag);
     const input = document.createElement("input");
     input.type = "checkbox";
     input.checked = DEFAULT_ON.has(tag);
