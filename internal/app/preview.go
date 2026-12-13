@@ -134,7 +134,12 @@ func (a *App) inputFonts(arg string, track func(tmp string)) (string, []archive.
 	if err != nil {
 		return "", nil, a.dropUnusableCache(arg, err)
 	}
-	return filepath.Base(p), a.previewSelect(archive.Fonts(all)), nil
+	fonts := archive.Fonts(all)
+	if len(fonts) == 0 {
+		// ほかの引数のフォントは見せたいので止めず、警告だけ出す。
+		a.logf("警告: %v", a.dropUnusableCache(arg, fmt.Errorf("%s にフォントが見つかりません", arg)))
+	}
+	return filepath.Base(p), a.previewSelect(fonts), nil
 }
 
 // previewSelect は add と同じ規則で重複を除く。選べないときはすべて出す。

@@ -507,3 +507,22 @@ func TestAddURLDropsUnusableCache(t *testing.T) {
 		t.Fatalf("%d 回落としました", hits)
 	}
 }
+
+func TestPreviewURLWithoutFontsDropsCache(t *testing.T) {
+	h := setup(t)
+	p := filepath.Join(t.TempDir(), "nofont.zip")
+	testutil.Zip(t, p, map[string][]byte{"LICENSE": []byte("x")})
+	body, _ := os.ReadFile(p)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(body) }))
+	defer srv.Close()
+	u := srv.URL + "/nofont.zip"
+
+	fonts, cleanup, err := h.PreviewFonts([]string{u})
+	cleanup()
+	if err != nil || len(fonts) != 0 {
+		t.Fatalf("fonts = %v, err = %v", fonts, err)
+	}
+	if fetch.Cached(h.Paths.Cache(), u) != "" {
+		t.Fatal("フォントのない zip のキャッシュが残っています")
+	}
+}
