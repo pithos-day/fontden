@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ func (a *App) Add(o AddOptions) error {
 	if err := validateLicenseOptions(o.License, o.LicenseFiles); err != nil {
 		return err
 	}
-	if err := selection.ValidateGlobs(append(append([]string{}, o.Include...), o.Exclude...)); err != nil {
+	if err := selection.ValidateGlobs(slices.Concat(o.Include, o.Exclude)); err != nil {
 		return err
 	}
 	if !fetch.IsURL(o.Input) {
