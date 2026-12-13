@@ -54,7 +54,10 @@ $XDG_CACHE_HOME/fontden/<URL の SHA-256>/             # preview で落とした
 ## ライセンス
 
 - `--license` を省くと `NOASSERTION` で記録し、警告を出す。SPDX 式は使える文字だけを確かめる。
-- `--license-file` を省くと、zip・ディレクトリの中から、名前が `license`・`licence`・`copying`・`ofl`・`readme`・`notice`・`copyright`・`authors`・`fontlog`・`ライセンス`・`利用規約`・`はじめに`・`お読みください` で始まるファイルを拾い、相対パスを保って保管する。
+- `--license-file` を省くと、zip・ディレクトリの中から、次の名前のファイルを拾い、相対パスを保って保管する。
+  - 名前のどこかに `license`・`licence`・`copyright`・`ライセンス`・`利用規約`・`はじめに`・`お読みください` を含む（例: `SIL_Open_Font_License_1.1.txt`）。
+  - 名前を `_`・`-`・`.`・空白などで区切った単語のどれかが `copying`・`ofl`・`readme`・`notice`・`authors`・`fontlog` で始まる（例: `OFL-FAQ.txt`・`misaki_readme.txt`）。
+  - フォント名だけの `misaki.txt` のように、これらの語を含まないものは拾えないので、`--license-file` で指定する。
 - `edit --license-file` は、保管しているライセンスファイルをすべて置き換える。
 
 ## preview

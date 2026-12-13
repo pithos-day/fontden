@@ -59,12 +59,13 @@ func TestExtractShiftJISNames(t *testing.T) {
 }
 
 func TestIsLicense(t *testing.T) {
-	for _, n := range []string{"LICENSE", "OFL.txt", "dir/README.md", "License.pdf", "COPYING", "利用規約.txt"} {
+	for _, n := range []string{"LICENSE", "OFL.txt", "dir/README.md", "License.pdf", "COPYING", "利用規約.txt",
+		"SIL_Open_Font_License_1.1.txt", "FontLicense.txt", "misaki_readme.txt", "Font-OFL.txt", "フォントのライセンス.txt"} {
 		if !IsLicense(n) {
 			t.Errorf("%s はライセンスとみなすべき", n)
 		}
 	}
-	for _, n := range []string{"font.ttf", "specimen.pdf", ".license"} {
+	for _, n := range []string{"font.ttf", "specimen.pdf", ".license", "misaki.txt", "profile.txt", "unofficial.txt"} {
 		if IsLicense(n) {
 			t.Errorf("%s はライセンスではない", n)
 		}

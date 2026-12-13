@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/japanese"
@@ -30,10 +31,15 @@ var FontExts = map[string]bool{".ttf": true, ".otf": true, ".ttc": true, ".otc":
 // IsFont は名前の拡張子がフォントなら true を返す。
 func IsFont(name string) bool { return FontExts[strings.ToLower(path.Ext(name))] }
 
-var licensePrefixes = []string{
-	"license", "licence", "copying", "ofl", "readme", "notice", "copyright", "authors", "fontlog",
-	"ライセンス", "利用規約", "はじめに", "お読みください",
+// licenseWords は、名前のどこに含まれていてもライセンスとみなす語。
+// SIL_Open_Font_License_1.1.txt や FontLicense.txt のように、途中に入っていても拾う。
+var licenseWords = []string{
+	"license", "licence", "copyright", "ライセンス", "利用規約", "はじめに", "お読みください",
 }
+
+// licensePrefixes は、名前を区切り文字で分けた単語のどれかがこれで始まればライセンスとみなす語。
+// 短い語は部分一致だと関係ない名前に当たりやすいので、単語の先頭だけを見る。
+var licensePrefixes = []string{"copying", "ofl", "readme", "notice", "authors", "fontlog"}
 
 // IsLicense は名前がライセンスや readme らしければ true を返す。
 func IsLicense(name string) bool {
@@ -42,9 +48,17 @@ func IsLicense(name string) bool {
 		return false
 	}
 	stem := strings.ToLower(strings.TrimSuffix(base, path.Ext(base)))
-	for _, p := range licensePrefixes {
-		if strings.HasPrefix(stem, p) {
+	for _, w := range licenseWords {
+		if strings.Contains(stem, w) {
 			return true
+		}
+	}
+	words := strings.FieldsFunc(stem, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, w := range words {
+		for _, p := range licensePrefixes {
+			if strings.HasPrefix(w, p) {
+				return true
+			}
 		}
 	}
 	return false
