@@ -49,6 +49,19 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
+// parseN は parse して、位置引数がちょうど n 個でなければ msg のエラーを返す。
+// エラーには使い方を付ける。
+func parseN(fs *flag.FlagSet, args []string, n int, msg string) ([]string, error) {
+	pos, err := parse(fs, args)
+	if err != nil {
+		return nil, usageErr(err)
+	}
+	if len(pos) != n {
+		return nil, usageErr(errors.New(msg))
+	}
+	return pos, nil
+}
+
 func newFlags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet("fontden "+name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -90,12 +103,9 @@ func run(args []string) error {
 		fs.Var(&lic, "license-file", "")
 		fs.Var(&inc, "include", "")
 		fs.Var(&exc, "exclude", "")
-		pos, err := parse(fs, rest)
+		pos, err := parseN(fs, rest, 1, "add には URL かパスを 1 つ指定してください")
 		if err != nil {
-			return usageErr(err)
-		}
-		if len(pos) != 1 {
-			return usageErr(errors.New("add には URL かパスを 1 つ指定してください"))
+			return err
 		}
 		o.Input, o.LicenseFiles, o.Include, o.Exclude = pos[0], lic, inc, exc
 		return a.Add(o)
@@ -104,40 +114,26 @@ func run(args []string) error {
 		var lic multi
 		fs.StringVar(&o.License, "license", "", "")
 		fs.Var(&lic, "license-file", "")
-		pos, err := parse(fs, rest)
+		pos, err := parseN(fs, rest, 1, "edit には ID を 1 つ指定してください")
 		if err != nil {
-			return usageErr(err)
-		}
-		if len(pos) != 1 {
-			return usageErr(errors.New("edit には ID を 1 つ指定してください"))
+			return err
 		}
 		o.ID, o.LicenseFiles = pos[0], lic
 		return a.Edit(o)
 	case "list":
-		pos, err := parse(fs, rest)
-		if err != nil {
-			return usageErr(err)
-		}
-		if len(pos) != 0 {
-			return usageErr(errors.New("list は引数を取りません"))
+		if _, err := parseN(fs, rest, 0, "list は引数を取りません"); err != nil {
+			return err
 		}
 		return a.List()
 	case "remove":
-		pos, err := parse(fs, rest)
+		pos, err := parseN(fs, rest, 1, "remove には ID を 1 つ指定してください")
 		if err != nil {
-			return usageErr(err)
-		}
-		if len(pos) != 1 {
-			return usageErr(errors.New("remove には ID を 1 つ指定してください"))
+			return err
 		}
 		return a.Remove(pos[0])
 	case "orphans":
-		pos, err := parse(fs, rest)
-		if err != nil {
-			return usageErr(err)
-		}
-		if len(pos) != 0 {
-			return usageErr(errors.New("orphans は引数を取りません"))
+		if _, err := parseN(fs, rest, 0, "orphans は引数を取りません"); err != nil {
+			return err
 		}
 		return a.Orphans()
 	case "preview":
