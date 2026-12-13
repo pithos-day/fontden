@@ -212,7 +212,9 @@ func Open(p, tmp string) ([]File, error) {
 	}
 }
 
-func sortFiles(fs []File) { sort.Slice(fs, func(i, j int) bool { return fs[i].Rel < fs[j].Rel }) }
+func sortFiles(files []File) {
+	sort.Slice(files, func(i, j int) bool { return files[i].Rel < files[j].Rel })
+}
 
 // Fonts はフォントだけを返す。
 func Fonts(files []File) []File {
