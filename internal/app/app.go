@@ -11,6 +11,7 @@ import (
 
 	"github.com/pithos-day/fontden/internal/archive"
 	"github.com/pithos-day/fontden/internal/fc"
+	"github.com/pithos-day/fontden/internal/fetch"
 	"github.com/pithos-day/fontden/internal/manifest"
 	"github.com/pithos-day/fontden/internal/paths"
 	"github.com/pithos-day/fontden/internal/selection"
@@ -100,4 +101,18 @@ func (a *App) refreshCache() {
 	if err := a.FcCache(a.Paths.FontsRoot()); err != nil {
 		a.logf("警告: fc-cache に失敗しました: %v", err)
 	}
+}
+
+// dropUnusableCache は、URL から落としたファイルからフォントを取り出せなかったとき、
+// そのキャッシュを消して err に一言添える。残すと、やり直しても同じファイルを使い続けてしまう。
+// input が URL でなければ err をそのまま返す。
+func (a *App) dropUnusableCache(input string, err error) error {
+	if !fetch.IsURL(input) {
+		return err
+	}
+	if rmErr := os.RemoveAll(fetch.CacheDir(a.Paths.Cache(), input)); rmErr != nil {
+		a.logf("警告: キャッシュを消せません: %v", rmErr)
+		return err
+	}
+	return fmt.Errorf("%w\n落としたファイルからフォントを取り出せないので、キャッシュを消しました。URL を確かめてください", err)
 }

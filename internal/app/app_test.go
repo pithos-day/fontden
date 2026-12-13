@@ -468,3 +468,42 @@ func TestAddSymlinkedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAddURLDropsUnusableCache(t *testing.T) {
+	h := setup(t)
+	body, _ := os.ReadFile(goZip(t, t.TempDir()))
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if hits <= 2 {
+			w.Write([]byte("<html>メンテナンス中</html>")) // 200 で HTML を返す
+			return
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	u := srv.URL + "/GoFonts_v1.zip"
+
+	// preview でも add でも、使えないファイルはキャッシュに残さない。
+	_, cleanup, err := h.PreviewFonts([]string{u})
+	cleanup()
+	if err == nil {
+		t.Fatal("HTML がプレビューできました")
+	}
+	if fetch.Cached(h.Paths.Cache(), u) != "" {
+		t.Fatal("preview で使えないキャッシュが残っています")
+	}
+	if err := h.Add(AddOptions{Input: u, ID: "go"}); err == nil || !strings.Contains(err.Error(), "キャッシュを消しました") {
+		t.Fatalf("err = %v", err)
+	}
+	if fetch.Cached(h.Paths.Cache(), u) != "" {
+		t.Fatal("add で使えないキャッシュが残っています")
+	}
+	// やり直すと落とし直し、成功する。
+	if err := h.Add(AddOptions{Input: u, ID: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	if hits != 3 {
+		t.Fatalf("%d 回落としました", hits)
+	}
+}

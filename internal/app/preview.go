@@ -128,7 +128,7 @@ func (a *App) inputFonts(arg string, track func(tmp string)) (string, []archive.
 	track(tmp)
 	all, err := archive.Open(p, tmp)
 	if err != nil {
-		return "", nil, err
+		return "", nil, a.dropUnusableCache(arg, err)
 	}
 	return filepath.Base(p), a.previewSelect(archive.Fonts(all)), nil
 }

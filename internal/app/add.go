@@ -109,9 +109,13 @@ func (a *App) buildEntry(o AddOptions, stageDir string) (*manifest.Entry, error)
 	// 中のフォントとライセンスを取り出す。
 	files, err := archive.Open(original, filepath.Join(stageDir, "extract"))
 	if err != nil {
-		return nil, err
+		return nil, a.dropUnusableCache(o.Input, err)
 	}
-	selected, err := a.selectFonts(archive.Fonts(files), o)
+	fonts := archive.Fonts(files)
+	if len(fonts) == 0 {
+		return nil, a.dropUnusableCache(o.Input, errors.New("フォント（ttf / otf / ttc / otc / woff / woff2）が見つかりません"))
+	}
+	selected, err := a.selectFonts(fonts, o)
 	if err != nil {
 		return nil, err
 	}
@@ -180,9 +184,6 @@ func (a *App) storeOriginal(o AddOptions, srcDir string, e *manifest.Entry) (str
 // selectFonts は --include / --exclude と重複の規則で入れるフォントを選び、
 // インストール済みのフォントと重ならないことを確かめる。
 func (a *App) selectFonts(fonts []archive.File, o AddOptions) ([]selection.Candidate, error) {
-	if len(fonts) == 0 {
-		return nil, errors.New("フォント（ttf / otf / ttc / otc / woff / woff2）が見つかりません")
-	}
 	res, err := selection.Select(a.candidates(fonts, true), o.Include, o.Exclude)
 	for _, l := range res.Log {
 		a.logf("%s", l)
