@@ -116,7 +116,7 @@ func Select(cands []Candidate, include, exclude []string) (Result, error) {
 	}
 	if len(include) > 0 {
 		res.Selected = pool
-		return res, nil
+		return res, overlaps(res.Selected)
 	}
 
 	groups := map[string][]Candidate{}
@@ -163,7 +163,7 @@ func Select(cands []Candidate, include, exclude []string) (Result, error) {
 			strings.Join(ties, "\n"))
 	}
 	sort.Slice(res.Selected, func(i, j int) bool { return res.Selected[i].Rel < res.Selected[j].Rel })
-	return res, nil
+	return res, overlaps(res.Selected)
 }
 
 // Conflicts は候補の（ファミリー名, スタイル）が installed と重なるものを返す。
@@ -191,4 +191,37 @@ func Conflicts(cands []Candidate, installed []fc.Pattern) []string {
 		}
 	}
 	return out
+}
+
+// overlaps は、選んだファイルの間で（ファミリー名, スタイル）が一部だけ重なるものを探す。
+// TTC とその中身の TTF が両方ある、名前の表が少し違うビルドが並んでいる、などで起きる。
+// 可変フォントと静的フォントは別のものとして扱うので比べない。
+func overlaps(sel []Candidate) error {
+	var found []string
+	for _, variable := range []bool{false, true} {
+		owner := map[fc.Name]string{}
+		seen := map[string]bool{}
+		for _, c := range sel {
+			if c.Variable() != variable {
+				continue
+			}
+			for _, n := range c.Names() {
+				o, ok := owner[n]
+				if !ok {
+					owner[n] = c.Rel
+					continue
+				}
+				if o == c.Rel || seen[o+"\x00"+c.Rel] {
+					continue
+				}
+				seen[o+"\x00"+c.Rel] = true
+				found = append(found, fmt.Sprintf("  %s と %s（%s）", o, c.Rel, n))
+			}
+		}
+	}
+	if len(found) > 0 {
+		return fmt.Errorf("（ファミリー名, スタイル）が重なるファイルがあります。--include / --exclude で絞ってください:\n%s",
+			strings.Join(found, "\n"))
+	}
+	return nil
 }

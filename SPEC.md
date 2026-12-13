@@ -88,6 +88,7 @@ $XDG_CACHE_HOME/fontden/                              # preview で落とした�
 - サブコマンドのフラグは、位置引数の前後どちらに書いてもよい（`add <URL> --name x` の順で書ける）。
 - `XDG_DATA_HOME` / `XDG_CACHE_HOME` が未設定なら、XDG の既定値（`~/.local/share` / `~/.cache`）を使う。
 - マニフェストの読み書きは `$XDG_DATA_HOME/fontden/.lock` を flock して、同時に動いた fontden 同士で壊さない。
+- マニフェストを読むときに、すべての ID が `[a-z0-9-]+` か確かめる（手で書き換えたマニフェストで remove が外のディレクトリを消さないように）。
 - `fc-cache` は `$XDG_DATA_HOME/fonts/fontden` だけを対象に呼ぶ（システム全体は再構築しない）。
 - `list` / `orphans` は読むだけで、ディレクトリを作らない（`preview` は URL を落とすときだけキャッシュのディレクトリを作る）。
 - `edit` はフォントを変えないが、仕様どおり `fc-cache` を呼ぶ。
@@ -98,7 +99,8 @@ $XDG_CACHE_HOME/fontden/                              # preview で落とした�
 - `source.type` は `url` / `file` / `dir` のどれか。`source.location` は URL か、ローカルパスの絶対パス。
 - `source.sha256` は URL とファイルのときに元ファイルのハッシュを入れる。ディレクトリのときは空にする。
 - ディレクトリを add したときは、ディレクトリをそのまま `sources/<id>/<ディレクトリ名>/` にコピーして保管する。
-- URL のファイル名は `Content-Disposition` → URL のパスの末尾の順で決める。どちらも取れなければ `download` にする。
+- URL のファイル名は `Content-Disposition` → 指定した URL のパスの末尾 → リダイレクト後の URL のパスの末尾の順で決める（拡張子のある名前を優先する）。どれも取れなければ `download` にする。
+- URL の add も、いったん `$XDG_CACHE_HOME/fontden/` に落としてから `sources/` へコピーし、add が成功したときだけキャッシュを消す。重複などで止まっても、`--include` / `--exclude` を付けてやり直すときに落とし直さない。
 - zip の展開では、`..` や絶対パスを含むエントリを拒否する（zip-slip 対策）。UTF-8 フラグのないエントリ名は、UTF-8 として正しくなければ Shift_JIS（CP932）として読む。
 - 展開したフォントは `fonts/fontden/<id>/` の直下に平らに置く。ファイル名がぶつかったときだけ、zip 内の相対パスを保って置く。
 - 処理は一時ディレクトリで組み立て、検証がすべて通ってから所定の場所へ移し、最後にマニフェストを書く。途中で失敗したら何も残さない。
@@ -122,6 +124,7 @@ $XDG_CACHE_HOME/fontden/                              # preview で落とした�
 - zip 内の重複判定では、ファイルごとに「可変フォントかどうか」と「（ファミリー名, スタイル）の組の集合」をキーにし、キーが同じものを同じフォントとみなす。
 - 優先順は otf = otc > ttf = ttc > woff2 > woff とする（ttc / otc はそれぞれ ttf / otf と同じ扱い）。
 - 同じ優先度のファイルが重なったら、自動では選ばず、`--include` / `--exclude` で絞るように促すエラーで止める。
+- 選んだあとのファイルの間で（ファミリー名, スタイル）が一部だけ重なるとき（TTC とその中身の TTF が両方ある、など）も、同じエラーで止める（`--include` を指定したときも同じ）。可変フォントと静的フォントの間は比べない。
 - `--include` / `--exclude` の glob（Go の `path.Match` の書式）は、zip / ディレクトリ内の相対パスと、ファイル名の両方に当てる。どちらかに一致すれば一致とみなす。
   - `--include` を 1 つでも指定したら、一致したフォントだけを対象にし、自動選択は行わない。
   - `--exclude` は自動選択の前に当てる。

@@ -99,3 +99,20 @@ func TestConflicts(t *testing.T) {
 		t.Fatalf("conflicts = %v", got)
 	}
 }
+
+func TestSelectPartialOverlap(t *testing.T) {
+	ttc := Candidate{Rel: "A.ttc", Patterns: []fc.Pattern{
+		{Families: []string{"A"}, Styles: []string{"Regular"}},
+		{Index: 1, Families: []string{"A"}, Styles: []string{"Bold"}},
+	}}
+	cs := []Candidate{ttc, cand("A-Regular.ttf", "A", "Regular", false)}
+	if _, err := Select(cs, nil, nil); err == nil || !strings.Contains(err.Error(), "A-Regular.ttf と A.ttc") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := Select(cs, []string{"*.ttf", "*.ttc"}, nil); err == nil {
+		t.Fatal("--include でも重なりは止める")
+	}
+	if res, err := Select(cs, nil, []string{"*.ttf"}); err != nil || rels(res.Selected) != "A.ttc" {
+		t.Fatalf("%v %s", err, rels(res.Selected))
+	}
+}
