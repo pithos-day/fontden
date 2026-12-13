@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Changed
 
 - `preview`: ポートを 12354 に固定し、ページで保存した設定を次の起動でも使えるようにする。使われていれば 12355〜12363、空いているポートの順に逃げる。`--port` で指定もできる。
@@ -12,7 +14,7 @@
 
 - `add` / `preview`: zip の展開と URL のダウンロードに上限がなく、巨大な zip でディスクを使い切るおそれがあったのを直す。フォント 1 ファイル 256 MiB・ライセンスらしいファイル 1 つ 16 MiB・展開の合計 2 GiB・ファイル数 10,000、ダウンロードは 2 GiB までにする。
 - `add` / `preview`: シンボリックリンクのディレクトリを渡すと、中のフォントを見つけられなかったのを直す。
-- `add` / `preview`: URL が 200 で HTML などを返すと、そのキャッシュが残り、やり直しても同じファイルで失敗し続けたのを直す。使えないファイルはキャッシュから消す。
+- `add` / `preview`: URL が 200 で HTML やフォントのない zip などを返すと、そのキャッシュが残り、やり直しても同じファイルで失敗し続けたのを直す。使えないファイルはキャッシュから消す。
 - `preview`: フォントの一覧を読む前に文字を入力すると、選んだフォントの記録が消えていたのを直す。
 - `--` の後ろに位置引数が 2 つ以上あると、2 つ目からをフラグとして読んでいたのを直す。
 - `add`: ライセンスファイルを名前の先頭だけでなく途中の語でも見分け、`SIL_Open_Font_License_1.1.txt` や `FontLicense.txt` のようなファイルも拾う。
@@ -37,5 +39,6 @@
 - `preview`: `127.0.0.1` で HTTP サーバーを立ててブラウザでフォントを見比べる。入れる前の URL・パスも渡せ、URL はキャッシュして add で使い回す。OpenType の機能と可変フォントの軸を触れる。
 - `orphans`: fontconfig が見るフォントのうち、マニフェストにも xbps のパッケージにも載っていないものを一覧にする。`/var/db/xbps/.*-files.plist` をまとめて読む。
 
-[Unreleased]: https://github.com/pithos-day/fontden/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pithos-day/fontden/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/pithos-day/fontden/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pithos-day/fontden/releases/tag/v0.1.0
