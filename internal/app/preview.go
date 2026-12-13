@@ -82,41 +82,55 @@ func (a *App) PreviewFonts(args []string) ([]preview.Font, func(), error) {
 			return nil, cleanup, errors.New("エントリがありません。URL かパスを指定してください")
 		}
 	}
+	track := func(tmp string) { tmps = append(tmps, tmp) }
 	var fonts []preview.Font
 	for _, arg := range args {
 		var group string
 		var files []archive.File
 		if e, ok := m.Entries[arg]; ok {
-			group = arg
-			for _, f := range e.Files {
-				files = append(files, archive.File{Rel: f, Path: filepath.Join(a.Paths.Fonts(arg), filepath.FromSlash(f))})
-			}
-		} else {
-			p := arg
-			if fetch.IsURL(arg) {
-				if p, err = fetch.FetchToCache(a.Paths.Cache(), arg, a.Log); err != nil {
-					return nil, cleanup, err
-				}
-			} else if _, err := os.Stat(p); err != nil {
-				return nil, cleanup, fmt.Errorf("%s はエントリの ID でも、読めるパスでもありません", arg)
-			}
-			tmp, err := os.MkdirTemp("", "fontden-preview-")
-			if err != nil {
-				return nil, cleanup, err
-			}
-			tmps = append(tmps, tmp)
-			all, err := archive.Open(p, tmp)
-			if err != nil {
-				return nil, cleanup, err
-			}
-			files = a.previewSelect(archive.Fonts(all))
-			group = filepath.Base(p)
+			group, files = arg, a.entryFonts(arg, e)
+		} else if group, files, err = a.inputFonts(arg, track); err != nil {
+			return nil, cleanup, err
 		}
 		for _, f := range files {
 			fonts = append(fonts, a.describe(len(fonts), group, f))
 		}
 	}
 	return fonts, cleanup, nil
+}
+
+// entryFonts はエントリに入っているフォントを返す。
+func (a *App) entryFonts(id string, e *manifest.Entry) []archive.File {
+	var files []archive.File
+	for _, f := range e.Files {
+		files = append(files, archive.File{Rel: f, Path: filepath.Join(a.Paths.Fonts(id), filepath.FromSlash(f))})
+	}
+	return files
+}
+
+// inputFonts は URL かパスの入力からフォントを取り出し、グループ名とともに返す。
+// zip を展開した一時ディレクトリは track に渡す。
+func (a *App) inputFonts(arg string, track func(tmp string)) (string, []archive.File, error) {
+	p := arg
+	if fetch.IsURL(arg) {
+		cached, err := fetch.FetchToCache(a.Paths.Cache(), arg, a.Log)
+		if err != nil {
+			return "", nil, err
+		}
+		p = cached
+	} else if _, err := os.Stat(p); err != nil {
+		return "", nil, fmt.Errorf("%s はエントリの ID でも、読めるパスでもありません", arg)
+	}
+	tmp, err := os.MkdirTemp("", "fontden-preview-")
+	if err != nil {
+		return "", nil, err
+	}
+	track(tmp)
+	all, err := archive.Open(p, tmp)
+	if err != nil {
+		return "", nil, err
+	}
+	return filepath.Base(p), a.previewSelect(archive.Fonts(all)), nil
 }
 
 // previewSelect は add と同じ規則で重複を除く。選べないときはすべて出す。
