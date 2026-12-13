@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"time"
 
@@ -70,6 +71,11 @@ func (a *App) candidates(files []archive.File, warn bool) []selection.Candidate 
 		cands = append(cands, selection.Candidate{Rel: f.Rel, Path: f.Path, Patterns: ps})
 	}
 	return cands
+}
+
+// licenseRel は、エントリのライセンスのファイル（/ 区切りの相対パス）をマニフェストに書く形にする。
+func (a *App) licenseRel(id, rel string) string {
+	return a.Paths.Rel(filepath.Join(a.Paths.Licenses(id), filepath.FromSlash(rel)))
 }
 
 // withManifest はロックを取ってマニフェストを読み、fn を呼ぶ。

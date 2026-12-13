@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"text/tabwriter"
 
@@ -93,7 +92,7 @@ func (a *App) Edit(o EditOptions) error {
 			}
 			e.License.Files = nil
 			for _, n := range names {
-				e.License.Files = append(e.License.Files, path.Join("licenses", o.ID, n))
+				e.License.Files = append(e.License.Files, a.licenseRel(o.ID, n))
 				a.logf("ライセンスファイル: %s", n)
 			}
 		}

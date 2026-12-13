@@ -143,7 +143,7 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 		}
 		e.Source.SHA256 = sum
 	}
-	e.Original = path.Join("sources", o.ID, filepath.Base(original))
+	e.Original = a.Paths.Rel(filepath.Join(a.Paths.Sources(o.ID), filepath.Base(original)))
 
 	// 中のフォントとライセンスを取り出す。
 	files, err := archive.Open(original, filepath.Join(stage, "extract"))
@@ -215,14 +215,14 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 			return nil, err
 		}
 		for _, n := range names {
-			e.License.Files = append(e.License.Files, path.Join("licenses", o.ID, n))
+			e.License.Files = append(e.License.Files, a.licenseRel(o.ID, n))
 		}
 	} else {
 		for _, f := range archive.Licenses(files) {
 			if err := fetch.CopyFile(f.Path, filepath.Join(licDir, filepath.FromSlash(f.Rel))); err != nil {
 				return nil, err
 			}
-			e.License.Files = append(e.License.Files, path.Join("licenses", o.ID, f.Rel))
+			e.License.Files = append(e.License.Files, a.licenseRel(o.ID, f.Rel))
 			a.logf("ライセンスらしいファイルを保管: %s", f.Rel)
 		}
 		if len(e.License.Files) == 0 {
