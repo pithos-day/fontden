@@ -63,7 +63,7 @@ func (a *App) Add(o AddOptions) error {
 		if _, ok := m.Entries[o.ID]; ok {
 			return fmt.Errorf("ID %q はもう使われています", o.ID)
 		}
-		for _, p := range []string{a.Paths.Fonts(o.ID), a.Paths.Sources(o.ID), a.Paths.Licenses(o.ID)} {
+		for _, p := range a.Paths.EntryDirs(o.ID) {
 			if _, err := os.Lstat(p); err == nil {
 				return fmt.Errorf("%s が残っています。マニフェストに載っていないので、中身を確かめて手で消してください", p)
 			}
@@ -294,7 +294,7 @@ func (a *App) commit(id, stage string) error {
 
 // rollback はエントリのファイルを消す。
 func (a *App) rollback(id string) {
-	for _, p := range []string{a.Paths.Fonts(id), a.Paths.Sources(id), a.Paths.Licenses(id)} {
+	for _, p := range a.Paths.EntryDirs(id) {
 		os.RemoveAll(p)
 	}
 }

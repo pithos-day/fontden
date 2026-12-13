@@ -56,6 +56,11 @@ func (p Paths) FontsRoot() string { return filepath.Join(p.DataHome, "fonts", "f
 // Fonts はエントリのフォントを置くディレクトリ。
 func (p Paths) Fonts(id string) string { return filepath.Join(p.FontsRoot(), id) }
 
+// EntryDirs はエントリが持つディレクトリ（フォント・元ファイル・ライセンス）。
+func (p Paths) EntryDirs(id string) []string {
+	return []string{p.Fonts(id), p.Sources(id), p.Licenses(id)}
+}
+
 // Cache は add / preview で URL から落としたファイルのキャッシュのディレクトリ。
 func (p Paths) Cache() string { return filepath.Join(p.CacheHome, "fontden") }
 

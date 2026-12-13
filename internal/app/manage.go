@@ -19,7 +19,7 @@ func (a *App) Remove(id string) error {
 			return fmt.Errorf("ID %q はマニフェストにありません", id)
 		}
 		// ファイルを先に消す。途中で止まっても、もう一度 remove すれば消し切れる。
-		for _, p := range []string{a.Paths.Fonts(id), a.Paths.Sources(id), a.Paths.Licenses(id)} {
+		for _, p := range a.Paths.EntryDirs(id) {
 			if err := os.RemoveAll(p); err != nil {
 				return err
 			}
