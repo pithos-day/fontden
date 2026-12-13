@@ -229,7 +229,7 @@ func Fonts(files []File) []File {
 func Licenses(files []File) []File {
 	var out []File
 	for _, f := range files {
-		if !IsFont(f.Rel) && IsLicense(f.Rel) {
+		if IsLicense(f.Rel) {
 			out = append(out, f)
 		}
 	}
