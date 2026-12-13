@@ -16,6 +16,14 @@
 - `preview`: フォントの一覧を読む前に文字を入力すると、選んだフォントの記録が消えていたのを直す。
 - `--` の後ろに位置引数が 2 つ以上あると、2 つ目からをフラグとして読んでいたのを直す。
 
+## [Unreleased]
+
+### Fixed
+
+- `add`: ライセンスファイルを名前の先頭だけでなく途中の語でも見分け、`SIL_Open_Font_License_1.1.txt` や `FontLicense.txt` のようなファイルも拾う。
+- `add`: URL から入れた単体のフォントのファイル名を、URL の末尾ではなくフォントの PostScript 名から付ける（Google Fonts の URL のように末尾が意味のない文字列でも読める名前になる）。
+- `list` / `orphans`: 未知のフラグを渡したとき、「引数を取りません」ではなく、そのフラグのエラーを出す。
+
 ## [0.1.0] - 2026-12-14
 
 最初のリリース。
@@ -34,5 +42,6 @@
 - `preview`: `127.0.0.1` で HTTP サーバーを立ててブラウザでフォントを見比べる。入れる前の URL・パスも渡せ、URL はキャッシュして add で使い回す。OpenType の機能と可変フォントの軸を触れる。
 - `orphans`: fontconfig が見るフォントのうち、マニフェストにも xbps のパッケージにも載っていないものを一覧にする。`/var/db/xbps/.*-files.plist` をまとめて読む。
 
+[Unreleased]: https://github.com/pithos-day/fontden/compare/v0.1.0...HEAD
 [Unreleased]: https://github.com/pithos-day/fontden/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/pithos-day/fontden/releases/tag/v0.1.0
