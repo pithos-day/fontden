@@ -63,7 +63,7 @@ func PostScriptName(b []byte) string {
 	if err != nil {
 		return ""
 	}
-	return nameTable(ts["name"])[6]
+	return nameTable(ts["name"])[namePostScript]
 }
 
 func u16(b []byte, off int) (int, bool) {
@@ -221,6 +221,20 @@ func axes(fvar, name []byte) []Axis {
 	return out
 }
 
+// name テーブルの値。
+const (
+	namePostScript = 6 // name ID: PostScript 名
+
+	platformWindows     = 3
+	encodingUnicodeBMP  = 1
+	encodingUnicodeFull = 10
+	langEnglishUS       = 0x409
+
+	// 同じ name ID が複数あるときの優先度。大きいほど優先する。
+	prioOtherLang = 1
+	prioEnglish   = 2
+)
+
 // nameTable は name テーブルから、Windows・Unicode の名前を読む。英語（0x409）を優先する。
 func nameTable(t []byte) map[int]string {
 	out := map[int]string{}
@@ -241,12 +255,12 @@ func nameTable(t []byte) map[int]string {
 		id := int(binary.BigEndian.Uint16(rec[6:]))
 		length := int(binary.BigEndian.Uint16(rec[8:]))
 		off := int(binary.BigEndian.Uint16(rec[10:]))
-		if platform != 3 || (enc != 1 && enc != 10) {
+		if platform != platformWindows || (enc != encodingUnicodeBMP && enc != encodingUnicodeFull) {
 			continue
 		}
-		p := 1
-		if lang == 0x409 {
-			p = 2
+		p := prioOtherLang
+		if lang == langEnglishUS {
+			p = prioEnglish
 		}
 		if prio[id] >= p {
 			continue
