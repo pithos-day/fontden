@@ -81,7 +81,14 @@ function applyStyle(card) {
   card.cssEl.textContent = parts.join(" ") || "（既定のまま）";
 }
 
+// applyGlobal は上の操作パネルの設定をすべてのカードに当て、保存する。
 function applyGlobal() {
+  applySampleStyle();
+  applyFilter();
+  saveSettings();
+}
+
+function applySampleStyle() {
   const size = $("#size").value;
   const lh = $("#lh").value;
   const ls = $("#ls").value;
@@ -89,21 +96,35 @@ function applyGlobal() {
   $("#lh-out").textContent = lh;
   $("#ls-out").textContent = ls + "em";
   const vertical = $("#vertical").checked;
-  const onlyPicked = $("#only-picked").checked;
-  const filter = $("#filter").value.trim().toLowerCase();
   $("#fonts").classList.toggle("grid", $("#grid").checked);
   for (const c of cards) {
     c.sample.style.fontSize = size + "px";
     c.sample.style.lineHeight = lh;
     c.sample.style.letterSpacing = ls + "em";
     c.sample.classList.toggle("vertical", vertical);
+  }
+}
+
+// applyFilter は「選んだものだけ」と絞り込みの文字列でカードを隠す。
+function applyFilter() {
+  const onlyPicked = $("#only-picked").checked;
+  const filter = $("#filter").value.trim().toLowerCase();
+  for (const c of cards) {
     const hay = `${c.font.family} ${c.font.style} ${c.font.file} ${c.font.group}`.toLowerCase();
     const hidden = (onlyPicked && !c.picked.checked) || (filter && !hay.includes(filter));
     c.el.hidden = hidden;
     c.el.classList.toggle("picked", c.picked.checked);
   }
+}
+
+function saveSettings() {
   save({
-    text: textEl.value, size, lh, ls, vertical, grid: $("#grid").checked,
+    text: textEl.value,
+    size: $("#size").value,
+    lh: $("#lh").value,
+    ls: $("#ls").value,
+    vertical: $("#vertical").checked,
+    grid: $("#grid").checked,
     picked: cards.filter((c) => c.picked.checked).map((c) => key(c.font)),
   });
 }
