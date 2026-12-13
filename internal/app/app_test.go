@@ -303,3 +303,36 @@ func TestAddValidation(t *testing.T) {
 		t.Error("エントリが入っています")
 	}
 }
+
+func TestOrphans(t *testing.T) {
+	h := setup(t)
+	sys := h.env.SystemFonts()
+	os.MkdirAll(sys, 0o755)
+	owned := filepath.Join(sys, "owned.ttf")
+	os.WriteFile(owned, testutil.GoBold, 0o644)
+	stray := filepath.Join(sys, "stray.ttf")
+	os.WriteFile(stray, testutil.GoItalic, 0o644)
+	db := t.TempDir()
+	plist := `<plist version="1.0"><dict><key>files</key><array><dict><key>file</key><string>` + owned + `</string></dict></array></dict></plist>`
+	os.WriteFile(filepath.Join(db, ".fonts-test-files.plist"), []byte(plist), 0o644)
+	h.XbpsDB = db
+
+	reg := filepath.Join(t.TempDir(), "Go-Regular.ttf")
+	os.WriteFile(reg, testutil.GoRegular, 0o644)
+	if err := h.Add(AddOptions{Input: reg, ID: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	// fonts/fontden に手で置いたファイルはマニフェストにないので orphans に出る。
+	manual := filepath.Join(h.Paths.FontsRoot(), "manual", "m.woff")
+	os.MkdirAll(filepath.Dir(manual), 0o755)
+	os.WriteFile(manual, testutil.WOFF(testutil.GoItalic), 0o644)
+	fc.Cache(h.Paths.FontsRoot())
+
+	if err := h.Orphans(); err != nil {
+		t.Fatal(err)
+	}
+	want := manual + "\n" + stray + "\n"
+	if h.out.String() != want {
+		t.Fatalf("orphans:\n%s\nwant:\n%s", h.out, want)
+	}
+}

@@ -19,6 +19,8 @@ type App struct {
 	Out    io.Writer // コマンドの結果（list・orphans）
 	Log    io.Writer // 進み具合やログ
 	Now    func() time.Time
+	// XbpsDB は xbps のデータベースのディレクトリ。空なら /var/db/xbps。
+	XbpsDB string
 	// FcCache は add / remove / edit のあとに呼ぶ。dir は fonts/fontden。
 	FcCache func(dir string) error
 }
