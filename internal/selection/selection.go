@@ -1,0 +1,193 @@
+// Package selection は zip やディレクトリに入っている同じフォントの重複から、
+// 入れるファイルを選ぶ。
+package selection
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+
+	"github.com/pithos-day/fontden/internal/fc"
+)
+
+// Candidate は選択の候補になるフォントファイル。
+type Candidate struct {
+	Rel      string // 入力の中の相対パス
+	Path     string // ディスク上のパス
+	Patterns []fc.Pattern
+}
+
+// Variable は可変フォントなら true を返す。
+func (c Candidate) Variable() bool {
+	for _, p := range c.Patterns {
+		if p.Variable {
+			return true
+		}
+	}
+	return false
+}
+
+// Names は候補のすべての（ファミリー名, スタイル）の組を返す。
+func (c Candidate) Names() []fc.Name {
+	var out []fc.Name
+	for _, p := range c.Patterns {
+		out = append(out, p.Names()...)
+	}
+	return out
+}
+
+// key は同じフォントかどうかを判定するキー。
+func (c Candidate) key() string {
+	set := map[string]bool{}
+	for _, n := range c.Names() {
+		set[n.Family+"\x00"+n.Style] = true
+	}
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return fmt.Sprintf("%v\x01%s", c.Variable(), strings.Join(keys, "\x01"))
+}
+
+// Priority は形式の優先度。大きいほど優先する。
+func Priority(name string) int {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".otf", ".otc":
+		return 4
+	case ".ttf", ".ttc":
+		return 3
+	case ".woff2":
+		return 2
+	case ".woff":
+		return 1
+	}
+	return 0
+}
+
+// Match は glob が相対パスかファイル名に一致すれば true を返す。
+func Match(glob, rel string) bool {
+	if ok, _ := path.Match(glob, rel); ok {
+		return true
+	}
+	ok, _ := path.Match(glob, path.Base(rel))
+	return ok
+}
+
+func matchAny(globs []string, rel string) bool {
+	for _, g := range globs {
+		if Match(g, rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateGlobs は glob の書式が正しいか確かめる。
+func ValidateGlobs(globs []string) error {
+	for _, g := range globs {
+		if _, err := path.Match(g, ""); err != nil {
+			return fmt.Errorf("glob %q の書式が正しくありません: %w", g, err)
+		}
+	}
+	return nil
+}
+
+// Result は選択の結果。
+type Result struct {
+	Selected []Candidate
+	Log      []string // 自動選択で何を選んで何を外したか
+}
+
+// Select は include / exclude を当て、同じフォントの重複から 1 つを選ぶ。
+// include を指定したときは、一致したものをすべて選び、自動選択はしない。
+func Select(cands []Candidate, include, exclude []string) (Result, error) {
+	var res Result
+	var pool []Candidate
+	for _, c := range cands {
+		if len(include) > 0 && !matchAny(include, c.Rel) {
+			continue
+		}
+		if matchAny(exclude, c.Rel) {
+			continue
+		}
+		pool = append(pool, c)
+	}
+	if len(include) > 0 {
+		res.Selected = pool
+		return res, nil
+	}
+
+	groups := map[string][]Candidate{}
+	var order []string
+	for _, c := range pool {
+		k := c.key()
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], c)
+	}
+	var ties []string
+	for _, k := range order {
+		g := groups[k]
+		if len(g) == 1 {
+			res.Selected = append(res.Selected, g[0])
+			continue
+		}
+		sort.SliceStable(g, func(i, j int) bool { return Priority(g[i].Rel) > Priority(g[j].Rel) })
+		if Priority(g[0].Rel) == Priority(g[1].Rel) {
+			var rels []string
+			for _, c := range g {
+				if Priority(c.Rel) == Priority(g[0].Rel) {
+					rels = append(rels, c.Rel)
+				}
+			}
+			ties = append(ties, "  "+strings.Join(rels, ", "))
+			continue
+		}
+		res.Selected = append(res.Selected, g[0])
+		var dropped []string
+		for _, c := range g[1:] {
+			dropped = append(dropped, c.Rel)
+		}
+		kind := "静的"
+		if g[0].Variable() {
+			kind = "可変"
+		}
+		res.Log = append(res.Log, fmt.Sprintf("同じフォント（%s・%s）: %s を選び、%s を外しました",
+			g[0].Patterns[0].Display(), kind, g[0].Rel, strings.Join(dropped, ", ")))
+	}
+	if len(ties) > 0 {
+		return res, fmt.Errorf("同じ形式で同じフォントのファイルがあり、自動では選べません。--include / --exclude で絞ってください:\n%s",
+			strings.Join(ties, "\n"))
+	}
+	sort.Slice(res.Selected, func(i, j int) bool { return res.Selected[i].Rel < res.Selected[j].Rel })
+	return res, nil
+}
+
+// Conflicts は候補の（ファミリー名, スタイル）が installed と重なるものを返す。
+// 返す文字列は「候補の相対パス: 名前（既存ファイル）」の形。
+func Conflicts(cands []Candidate, installed []fc.Pattern) []string {
+	owner := map[fc.Name]string{}
+	for _, p := range installed {
+		for _, n := range p.Names() {
+			if _, ok := owner[n]; !ok {
+				owner[n] = p.File
+			}
+		}
+	}
+	var out []string
+	for _, c := range cands {
+		seen := map[string]bool{}
+		for _, n := range c.Names() {
+			f, ok := owner[n]
+			if !ok || seen[f] {
+				continue
+			}
+			seen[f] = true
+			out = append(out, fmt.Sprintf("%s: %s（%s）", c.Rel, n, f))
+		}
+	}
+	return out
+}

@@ -1,0 +1,60 @@
+// Package app は fontden の各コマンドを実装する。
+package app
+
+import (
+	"fmt"
+	"io"
+	"regexp"
+	"time"
+
+	"github.com/pithos-day/fontden/internal/fc"
+	"github.com/pithos-day/fontden/internal/manifest"
+	"github.com/pithos-day/fontden/internal/paths"
+)
+
+// App はコマンドの実行に必要なものをまとめる。テストでは差し替える。
+type App struct {
+	Paths  paths.Paths
+	Prober fc.Prober
+	Out    io.Writer // コマンドの結果（list・orphans）
+	Log    io.Writer // 進み具合やログ
+	Now    func() time.Time
+	// FcCache は add / remove / edit のあとに呼ぶ。dir は fonts/fontden。
+	FcCache func(dir string) error
+}
+
+func (a *App) logf(format string, args ...any) { fmt.Fprintf(a.Log, format+"\n", args...) }
+
+var licensePattern = regexp.MustCompile(`^[A-Za-z0-9.\-+:() ]+$`)
+
+// validLicense は SPDX 式の文字種を確かめる。
+func validLicense(expr string) error {
+	if !licensePattern.MatchString(expr) {
+		return fmt.Errorf("ライセンス %q は SPDX 式として使えない文字を含んでいます（独自ライセンスは LicenseRef-<名前> と書きます）", expr)
+	}
+	return nil
+}
+
+// withManifest はロックを取ってマニフェストを読み、fn を呼ぶ。
+func (a *App) withManifest(fn func(m *manifest.Manifest) error) error {
+	unlock, err := manifest.Lock(a.Paths.Lock())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := manifest.Load(a.Paths.Manifest())
+	if err != nil {
+		return err
+	}
+	return fn(m)
+}
+
+func (a *App) refreshCache() {
+	if a.FcCache == nil {
+		return
+	}
+	a.logf("fc-cache %s", a.Paths.FontsRoot())
+	if err := a.FcCache(a.Paths.FontsRoot()); err != nil {
+		a.logf("警告: fc-cache に失敗しました: %v", err)
+	}
+}

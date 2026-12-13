@@ -1,0 +1,72 @@
+package archive
+
+import (
+	"archive/zip"
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"golang.org/x/text/encoding/japanese"
+)
+
+func writeZip(t *testing.T, entries []*zip.FileHeader) string {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, h := range entries {
+		f, err := w.CreateHeader(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Write([]byte("data"))
+	}
+	w.Close()
+	p := filepath.Join(t.TempDir(), "a.zip")
+	os.WriteFile(p, buf.Bytes(), 0o644)
+	return p
+}
+
+func TestExtractRejectsZipSlip(t *testing.T) {
+	p := writeZip(t, []*zip.FileHeader{{Name: "../evil.ttf"}})
+	if _, err := Extract(p, t.TempDir()); err == nil {
+		t.Fatal("zip-slip が通りました")
+	}
+}
+
+func TestExtractShiftJISNames(t *testing.T) {
+	sjis, _ := japanese.ShiftJIS.NewEncoder().String("フォント/はじめにお読みください.txt")
+	font, _ := japanese.ShiftJIS.NewEncoder().String("フォント/明朝.otf")
+	p := writeZip(t, []*zip.FileHeader{
+		{Name: sjis, NonUTF8: true},
+		{Name: font, NonUTF8: true},
+		{Name: "__MACOSX/._x.ttf"},
+		{Name: "docs/manual.pdf"},
+	})
+	if !IsZip(p) {
+		t.Fatal("IsZip")
+	}
+	files, err := Extract(p, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].Rel != "フォント/はじめにお読みください.txt" || files[1].Rel != "フォント/明朝.otf" {
+		t.Fatalf("files = %+v", files)
+	}
+	if len(Fonts(files)) != 1 || len(Licenses(files)) != 1 {
+		t.Fatal("Fonts / Licenses")
+	}
+}
+
+func TestIsLicense(t *testing.T) {
+	for _, n := range []string{"LICENSE", "OFL.txt", "dir/README.md", "License.pdf", "COPYING", "利用規約.txt"} {
+		if !IsLicense(n) {
+			t.Errorf("%s はライセンスとみなすべき", n)
+		}
+	}
+	for _, n := range []string{"font.ttf", "specimen.pdf", ".license"} {
+		if IsLicense(n) {
+			t.Errorf("%s はライセンスではない", n)
+		}
+	}
+}
