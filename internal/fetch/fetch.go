@@ -53,6 +53,10 @@ var client = &http.Client{Timeout: 10 * time.Minute}
 // Download は URL を dir に落とし、そのパスを返す。
 // ファイル名は Content-Disposition か URL のパスから決める。
 func Download(u, dir string, log io.Writer) (string, error) {
+	orig, err := url.Parse(u)
+	if err != nil {
+		return "", err
+	}
 	resp, err := client.Get(u)
 	if err != nil {
 		return "", err
@@ -61,7 +65,7 @@ func Download(u, dir string, log io.Writer) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("%s: %s", u, resp.Status)
 	}
-	name := fileName(resp)
+	name := fileName(resp, orig)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -86,7 +90,7 @@ func Download(u, dir string, log io.Writer) (string, error) {
 }
 
 // fileName はレスポンスから保存するファイル名を決める。
-func fileName(resp *http.Response) string {
+func fileName(resp *http.Response, orig *url.URL) string {
 	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
 		if _, params, err := mime.ParseMediaType(cd); err == nil {
 			if n := safeName(params["filename"]); n != "" {
@@ -94,8 +98,13 @@ func fileName(resp *http.Response) string {
 			}
 		}
 	}
-	// リダイレクト後の URL を使う（GitHub の releases などは最後の URL に名前がある）。
-	for _, u := range []*url.URL{resp.Request.URL} {
+	// 指定した URL、リダイレクト後の URL の順に、拡張子のある名前を探す。
+	for _, u := range []*url.URL{orig, resp.Request.URL} {
+		if n := safeName(path.Base(u.Path)); n != "" && path.Ext(n) != "" {
+			return n
+		}
+	}
+	for _, u := range []*url.URL{orig, resp.Request.URL} {
 		if n := safeName(path.Base(u.Path)); n != "" {
 			return n
 		}
@@ -196,4 +205,15 @@ func SHA256(p string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// LinkOrCopy は src を dst にハードリンクする。できなければコピーする。
+func LinkOrCopy(src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	return CopyFile(src, dst)
 }

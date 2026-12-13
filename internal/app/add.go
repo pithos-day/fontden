@@ -88,6 +88,9 @@ func (a *App) Add(o AddOptions) error {
 			a.rollback(o.ID)
 			return err
 		}
+		if fetch.IsURL(o.Input) {
+			os.RemoveAll(fetch.CacheDir(a.Paths.Cache(), o.Input))
+		}
 		a.logf("%s を追加しました（%d ファイル）", o.ID, len(entry.Files))
 		return nil
 	})
@@ -111,19 +114,15 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 	switch {
 	case fetch.IsURL(o.Input):
 		e.Source = manifest.Source{Type: manifest.SourceURL, Location: o.Input}
-		if cached := fetch.Cached(a.Paths.Cache(), o.Input); cached != "" {
-			original = filepath.Join(srcDir, filepath.Base(cached))
-			a.logf("preview のキャッシュを使います: %s", cached)
-			if err := fetch.Move(cached, original); err != nil {
-				return nil, err
-			}
-			os.Remove(filepath.Dir(cached))
-		} else {
-			p, err := fetch.Download(o.Input, srcDir, a.Log)
-			if err != nil {
-				return nil, err
-			}
-			original = p
+		// いったんキャッシュに落とし、そこからコピーする。キャッシュは add が成功してから消すので、
+		// 重複などで止まっても、--include / --exclude を付けてやり直すときに落とし直さない。
+		cached, err := fetch.FetchToCache(a.Paths.Cache(), o.Input, a.Log)
+		if err != nil {
+			return nil, err
+		}
+		original = filepath.Join(srcDir, filepath.Base(cached))
+		if err := fetch.LinkOrCopy(cached, original); err != nil {
+			return nil, err
 		}
 	default:
 		st, err := os.Stat(o.Input)

@@ -384,3 +384,38 @@ func TestPreviewFonts(t *testing.T) {
 		t.Fatal("存在しない ID が通りました")
 	}
 }
+
+func TestAddURLFailureKeepsCache(t *testing.T) {
+	h := setup(t)
+	os.MkdirAll(h.env.SystemFonts(), 0o755)
+	os.WriteFile(filepath.Join(h.env.SystemFonts(), "go-bold.ttf"), testutil.GoBold, 0o644)
+	body, _ := os.ReadFile(goZip(t, t.TempDir()))
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Write(body)
+	}))
+	defer srv.Close()
+	u := srv.URL + "/GoFonts_v1.zip"
+
+	// Go-Bold がシステムにあるので止まる。落としたファイルはキャッシュに残る。
+	if err := h.Add(AddOptions{Input: u, ID: "go"}); err == nil {
+		t.Fatal("重複が通りました")
+	}
+	if fetch.Cached(h.Paths.Cache(), u) == "" {
+		t.Fatal("失敗した add でキャッシュが消えました")
+	}
+	// --exclude を付けてやり直しても、落とし直さない。成功したらキャッシュは消える。
+	if err := h.Add(AddOptions{Input: u, ID: "go", Exclude: []string{"*Bold*"}}); err != nil {
+		t.Fatal(err)
+	}
+	if hits != 1 {
+		t.Fatalf("%d 回落としました", hits)
+	}
+	if fetch.Cached(h.Paths.Cache(), u) != "" {
+		t.Fatal("add の後もキャッシュが残っています")
+	}
+	if _, err := os.Stat(h.Paths.Abs(h.manifest(t).Entries["go"].Original)); err != nil {
+		t.Fatal(err)
+	}
+}
