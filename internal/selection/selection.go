@@ -135,28 +135,18 @@ func Select(cands []Candidate, include, exclude []string) (Result, error) {
 			res.Selected = append(res.Selected, g[0])
 			continue
 		}
-		sort.SliceStable(g, func(i, j int) bool { return Priority(g[i].Rel) > Priority(g[j].Rel) })
-		if Priority(g[0].Rel) == Priority(g[1].Rel) {
-			var rels []string
-			for _, c := range g {
-				if Priority(c.Rel) == Priority(g[0].Rel) {
-					rels = append(rels, c.Rel)
-				}
-			}
-			ties = append(ties, "  "+strings.Join(rels, ", "))
+		best, dropped, tied := pickBest(g)
+		if len(tied) > 0 {
+			ties = append(ties, "  "+strings.Join(tied, ", "))
 			continue
 		}
-		res.Selected = append(res.Selected, g[0])
-		var dropped []string
-		for _, c := range g[1:] {
-			dropped = append(dropped, c.Rel)
-		}
+		res.Selected = append(res.Selected, best)
 		kind := "静的"
-		if g[0].Variable() {
+		if best.Variable() {
 			kind = "可変"
 		}
 		res.Log = append(res.Log, fmt.Sprintf("同じフォント（%s・%s）: %s を選び、%s を外しました",
-			g[0].Patterns[0].Display(), kind, g[0].Rel, strings.Join(dropped, ", ")))
+			best.Patterns[0].Display(), kind, best.Rel, strings.Join(dropped, ", ")))
 	}
 	if len(ties) > 0 {
 		return res, fmt.Errorf("同じ形式で同じフォントのファイルがあり、自動では選べません。--include / --exclude で絞ってください:\n%s",
@@ -164,6 +154,26 @@ func Select(cands []Candidate, include, exclude []string) (Result, error) {
 	}
 	sort.Slice(res.Selected, func(i, j int) bool { return res.Selected[i].Rel < res.Selected[j].Rel })
 	return res, overlaps(res.Selected)
+}
+
+// pickBest は同じフォントのファイルの中から、形式の優先度がいちばん高いものを選び、
+// 外したものの相対パスとともに返す。いちばん高い優先度のものが複数あれば、選ばずに
+// それらの相対パスを tied で返す。g は 2 つ以上あるものとし、優先度の順に並べ替える。
+func pickBest(g []Candidate) (best Candidate, dropped, tied []string) {
+	sort.SliceStable(g, func(i, j int) bool { return Priority(g[i].Rel) > Priority(g[j].Rel) })
+	top := Priority(g[0].Rel)
+	if Priority(g[1].Rel) == top {
+		for _, c := range g {
+			if Priority(c.Rel) == top {
+				tied = append(tied, c.Rel)
+			}
+		}
+		return Candidate{}, nil, tied
+	}
+	for _, c := range g[1:] {
+		dropped = append(dropped, c.Rel)
+	}
+	return g[0], dropped, nil
 }
 
 // Conflicts は候補の（ファミリー名, スタイル）が installed と重なるものを返す。
