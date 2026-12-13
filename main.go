@@ -114,7 +114,11 @@ func run(args []string) error {
 		o.ID, o.LicenseFiles = pos[0], lic
 		return a.Edit(o)
 	case "list":
-		if pos, err := parse(fs, rest); err != nil || len(pos) != 0 {
+		pos, err := parse(fs, rest)
+		if err != nil {
+			return usageErr(err)
+		}
+		if len(pos) != 0 {
 			return usageErr(errors.New("list は引数を取りません"))
 		}
 		return a.List()
@@ -128,7 +132,11 @@ func run(args []string) error {
 		}
 		return a.Remove(pos[0])
 	case "orphans":
-		if pos, err := parse(fs, rest); err != nil || len(pos) != 0 {
+		pos, err := parse(fs, rest)
+		if err != nil {
+			return usageErr(err)
+		}
+		if len(pos) != 0 {
 			return usageErr(errors.New("orphans は引数を取りません"))
 		}
 		return a.Orphans()
