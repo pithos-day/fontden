@@ -56,7 +56,13 @@ func CopyFile(src, dst string) error {
 }
 
 // CopyDir はディレクトリを再帰的にコピーする。通常ファイルとディレクトリ以外は飛ばす。
+// src 自体がシンボリックリンクなら、リンク先のディレクトリをコピーする。
 func CopyDir(src, dst string) error {
+	// filepath.WalkDir は起点のシンボリックリンクをたどらないので、先に解決する。
+	src, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

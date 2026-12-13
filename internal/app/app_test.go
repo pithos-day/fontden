@@ -439,3 +439,32 @@ func TestAddURLFailureKeepsCache(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAddSymlinkedDirectory(t *testing.T) {
+	h := setup(t)
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "gofonts")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "Go-Regular.ttf"), testutil.GoRegular, 0o644)
+	link := filepath.Join(tmp, "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+
+	fonts, cleanup, err := h.PreviewFonts([]string{link})
+	defer cleanup()
+	if err != nil || len(fonts) != 1 {
+		t.Fatalf("preview: fonts = %+v, err = %v", fonts, err)
+	}
+
+	if err := h.Add(AddOptions{Input: link, ID: "go-link"}); err != nil {
+		t.Fatal(err)
+	}
+	e := h.manifest(t).Entries["go-link"]
+	if strings.Join(e.Files, ",") != "Go-Regular.ttf" || e.Original != "sources/go-link/link" {
+		t.Fatalf("entry = %+v", e)
+	}
+	if _, err := os.Stat(filepath.Join(h.Paths.Abs(e.Original), "Go-Regular.ttf")); err != nil {
+		t.Fatal(err)
+	}
+}

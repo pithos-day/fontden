@@ -71,3 +71,21 @@ func TestIsLicense(t *testing.T) {
 		}
 	}
 }
+
+func TestWalkFollowsSymlinkedRoot(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real")
+	os.MkdirAll(filepath.Join(real, "sub"), 0o755)
+	os.WriteFile(filepath.Join(real, "sub", "A.ttf"), []byte("font"), 0o644)
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	files, err := Walk(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Rel != "sub/A.ttf" {
+		t.Fatalf("files = %+v", files)
+	}
+}

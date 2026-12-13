@@ -2,6 +2,12 @@
 
 このプロジェクトの主な変更を記録する。形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に、バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従う。
 
+## [Unreleased]
+
+### Fixed
+
+- `add` / `preview`: シンボリックリンクのディレクトリを渡すと、中のフォントを見つけられなかったのを直す。
+
 ## [0.1.0] - 2026-12-14
 
 最初のリリース。
@@ -20,4 +26,5 @@
 - `preview`: `127.0.0.1` で HTTP サーバーを立ててブラウザでフォントを見比べる。入れる前の URL・パスも渡せ、URL はキャッシュして add で使い回す。OpenType の機能と可変フォントの軸を触れる。
 - `orphans`: fontconfig が見るフォントのうち、マニフェストにも xbps のパッケージにも載っていないものを一覧にする。`/var/db/xbps/.*-files.plist` をまとめて読む。
 
+[Unreleased]: https://github.com/pithos-day/fontden/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/pithos-day/fontden/releases/tag/v0.1.0

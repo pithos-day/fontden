@@ -169,9 +169,15 @@ func writeEntry(zf *zip.File, out string) error {
 }
 
 // Walk はディレクトリの中の、フォントとライセンスらしいファイルを列挙する。
+// dir 自体がシンボリックリンクなら、リンク先のディレクトリを読む。
 func Walk(dir string) ([]File, error) {
+	// filepath.WalkDir は起点のシンボリックリンクをたどらないので、先に解決する。
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, err
+	}
 	var files []File
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
