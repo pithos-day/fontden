@@ -61,33 +61,16 @@ func (a *App) Edit(o EditOptions) error {
 			a.logf("ライセンス: %s → %s", e.License.ID, o.License)
 			e.License.ID = o.License
 		}
-		var backup string
+		restore := func() {}
 		if len(o.LicenseFiles) > 0 {
-			stage, err := os.MkdirTemp(a.Paths.Root(), ".stage-")
+			stageDir, err := os.MkdirTemp(a.Paths.Root(), ".stage-")
 			if err != nil {
 				return err
 			}
-			defer os.RemoveAll(stage)
-			newDir := filepath.Join(stage, "licenses")
-			names, err := copyLicenseFiles(o.LicenseFiles, newDir)
+			defer os.RemoveAll(stageDir)
+			var names []string
+			names, restore, err = a.replaceLicenseDir(o.ID, o.LicenseFiles, stageDir)
 			if err != nil {
-				return err
-			}
-			// 古いライセンスを退避してから入れ替える。
-			dir := a.Paths.Licenses(o.ID)
-			if _, err := os.Stat(dir); err == nil {
-				backup = filepath.Join(stage, "old")
-				if err := os.Rename(dir, backup); err != nil {
-					return err
-				}
-			}
-			if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-				return err
-			}
-			if err := os.Rename(newDir, dir); err != nil {
-				if backup != "" {
-					os.Rename(backup, dir)
-				}
 				return err
 			}
 			e.License.Files = nil
@@ -97,11 +80,7 @@ func (a *App) Edit(o EditOptions) error {
 			}
 		}
 		if err := m.Save(a.Paths.Manifest()); err != nil {
-			if backup != "" {
-				dir := a.Paths.Licenses(o.ID)
-				os.RemoveAll(dir)
-				os.Rename(backup, dir)
-			}
+			restore()
 			return err
 		}
 		return nil
@@ -111,6 +90,41 @@ func (a *App) Edit(o EditOptions) error {
 	}
 	a.refreshCache()
 	return nil
+}
+
+// replaceLicenseDir はエントリのライセンスのディレクトリを licenseFiles で置き換え、置いた名前を返す。
+// 古いディレクトリは stageDir に退避する。返した restore で古いものに戻せる。
+func (a *App) replaceLicenseDir(id string, licenseFiles []string, stageDir string) (names []string, restore func(), err error) {
+	restore = func() {}
+	newDir := filepath.Join(stageDir, "licenses")
+	names, err = copyLicenseFiles(licenseFiles, newDir)
+	if err != nil {
+		return nil, restore, err
+	}
+	dir := a.Paths.Licenses(id)
+	backup := ""
+	if _, err := os.Stat(dir); err == nil {
+		backup = filepath.Join(stageDir, "old")
+		if err := os.Rename(dir, backup); err != nil {
+			return nil, restore, err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return nil, restore, err
+	}
+	if err := os.Rename(newDir, dir); err != nil {
+		if backup != "" {
+			os.Rename(backup, dir)
+		}
+		return nil, restore, err
+	}
+	if backup != "" {
+		restore = func() {
+			os.RemoveAll(dir)
+			os.Rename(backup, dir)
+		}
+	}
+	return names, restore, nil
 }
 
 // List はエントリを一覧にする。
