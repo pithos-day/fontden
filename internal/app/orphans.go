@@ -45,7 +45,7 @@ func (a *App) Orphans() error {
 		if known[f] || owned[f] {
 			continue
 		}
-		if real, err := filepath.EvalSymlinks(f); err == nil && (known[real] || owned[real]) {
+		if resolved, err := filepath.EvalSymlinks(f); err == nil && (known[resolved] || owned[resolved]) {
 			continue
 		}
 		orphans = append(orphans, f)
