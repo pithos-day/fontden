@@ -20,7 +20,7 @@ const usage = `使い方:
   fontden edit <id> [--license <SPDX式>] [--license-file <path>]...
   fontden list
   fontden remove <id>
-  fontden preview [--no-open] [<id>... | <URL|path>]
+  fontden preview [--no-open] [--port <番号>] [<id>... | <URL|path>]
   fontden orphans
 `
 
@@ -161,11 +161,15 @@ func run(args []string) error {
 		return a.Orphans()
 	case "preview":
 		noOpen := fs.Bool("no-open", false, "")
+		port := fs.Int("port", 0, "")
 		pos, err := parse(fs, rest)
 		if err != nil {
 			return usageErr(err)
 		}
-		return a.Preview(pos, !*noOpen)
+		if *port < 0 || *port > 65535 {
+			return usageErr(fmt.Errorf("ポート %d は使えません（1〜65535）", *port))
+		}
+		return a.Preview(pos, !*noOpen, *port)
 	default:
 		return usageErr(fmt.Errorf("コマンド %q はありません", cmd))
 	}

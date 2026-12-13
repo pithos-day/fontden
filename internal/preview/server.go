@@ -45,13 +45,43 @@ type Server struct {
 	addr  string
 }
 
-// Listen は 127.0.0.1 の空いているポートで待ち受ける。
-func Listen(fonts []Font) (*Server, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
+// DefaultPort は preview の既定のポート。
+// ポートを固定してページのオリジンを毎回同じにし、ブラウザに保存した設定を次の起動でも使えるようにする。
+const DefaultPort = 12354
+
+// fallbackPorts は、DefaultPort が使われていたときに続けて試すポートの数。
+const fallbackPorts = 9
+
+// Listen は 127.0.0.1 で待ち受ける。
+// port が 0 なら DefaultPort から順に試し、すべて使われていれば空いているポートを使う。
+// port を指定したときは、そのポートだけを使う。
+func Listen(fonts []Font, port int) (*Server, error) {
+	var ports []int
+	if port != 0 {
+		ports = []int{port}
+	} else {
+		for i := range fallbackPorts + 1 {
+			ports = append(ports, DefaultPort+i)
+		}
+		ports = append(ports, 0)
 	}
-	return &Server{fonts: fonts, ln: ln, addr: ln.Addr().String()}, nil
+	var lastErr error
+	for _, p := range ports {
+		ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p)))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		return &Server{fonts: fonts, ln: ln, addr: ln.Addr().String()}, nil
+	}
+	return nil, lastErr
+}
+
+// Port は待ち受けているポート。
+func (s *Server) Port() int {
+	_, port, _ := net.SplitHostPort(s.addr)
+	n, _ := strconv.Atoi(port)
+	return n
 }
 
 // New は待ち受けずに Server を作る（テスト用）。

@@ -26,7 +26,8 @@ var commonFeatures = []string{
 }
 
 // Preview はフォントを見比べるページを開き、Ctrl-C まで配信する。
-func (a *App) Preview(args []string, open bool) error {
+// port が 0 なら preview.DefaultPort を使う。
+func (a *App) Preview(args []string, open bool, port int) error {
 	fonts, cleanup, err := a.PreviewFonts(args)
 	defer cleanup()
 	if err != nil {
@@ -35,11 +36,14 @@ func (a *App) Preview(args []string, open bool) error {
 	if len(fonts) == 0 {
 		return errors.New("プレビューするフォントがありません")
 	}
-	srv, err := preview.Listen(fonts)
+	srv, err := preview.Listen(fonts, port)
 	if err != nil {
 		return err
 	}
 	defer srv.Close()
+	if port == 0 && srv.Port() != preview.DefaultPort {
+		a.logf("警告: ポート %d が使われているので %d を使います。ページで保存した設定は引き継がれません", preview.DefaultPort, srv.Port())
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve() }()
 	a.logf("%d ファイルをプレビューしています: %s", len(fonts), srv.URL())

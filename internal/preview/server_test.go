@@ -3,6 +3,7 @@ package preview
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -60,5 +61,32 @@ func TestHandler(t *testing.T) {
 	}
 	if get(t, h, "evil.example:4321", "/api/fonts").StatusCode != 403 {
 		t.Fatal("別のホスト名を断っていません")
+	}
+}
+
+func TestListenFallsBackFromDefaultPort(t *testing.T) {
+	// 既定のポートを先に取っておき、次のポートへ逃げることを確かめる。
+	busy, err := net.Listen("tcp", "127.0.0.1:12354")
+	if err != nil {
+		t.Skipf("ポート 12354 を取れません: %v", err)
+	}
+	defer busy.Close()
+
+	s, err := Listen(nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if s.Port() == DefaultPort || s.Port() == 0 {
+		t.Fatalf("port = %d", s.Port())
+	}
+	if !strings.HasPrefix(s.URL(), "http://127.0.0.1:") {
+		t.Fatalf("url = %s", s.URL())
+	}
+
+	// ポートを指定したときは、逃げずにエラーにする。
+	if s2, err := Listen(nil, DefaultPort); err == nil {
+		s2.Close()
+		t.Fatal("使われているポートで待ち受けました")
 	}
 }

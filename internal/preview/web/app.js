@@ -125,8 +125,17 @@ function saveSettings() {
     ls: $("#ls").value,
     vertical: $("#vertical").checked,
     grid: $("#grid").checked,
-    picked: cards.filter((c) => c.picked.checked).map((c) => key(c.font)),
+    picked: pickedKeys(),
   });
+}
+
+// pickedKeys は保存する「選んだフォント」の一覧を返す。
+// ポートが固定でオリジンが同じなので、別の preview で選んだものも同じ場所に入る。
+// 今回出していないフォントの選択は消さずに残す（一覧を読む前に保存しても消えない）。
+function pickedKeys() {
+  const shown = new Set(cards.map((c) => key(c.font)));
+  const kept = (saved.picked || []).filter((k) => !shown.has(k));
+  return kept.concat(cards.filter((c) => c.picked.checked).map((c) => key(c.font)));
 }
 
 function key(font) {

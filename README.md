@@ -32,6 +32,7 @@ fontden <コマンド> [オプション] [引数]
 - `--license-file <path>`: ライセンス本文のファイル（繰り返し可）。省くと zip 内から拾う。詳しくは [docs/usage.md](docs/usage.md#ライセンス)
 - `--include <glob>` / `--exclude <glob>`: 入れるフォントを絞る（繰り返し可）。詳しくは [docs/usage.md](docs/usage.md#重複の扱い)
 - `--no-open`: preview でブラウザを開かず URL だけを出す
+- `--port <番号>`: preview のポート（既定 12354）
 
 例:
 
