@@ -56,6 +56,16 @@ func Parse(b []byte) (Info, error) {
 	return info, nil
 }
 
+// PostScriptName は name テーブルの PostScript 名（name ID 6）を返す。読めなければ空を返す。
+// ttc / otc では最初のフォントの名前を返す。
+func PostScriptName(b []byte) string {
+	ts, err := readTables(b)
+	if err != nil {
+		return ""
+	}
+	return nameTable(ts["name"])[6]
+}
+
 func u16(b []byte, off int) (int, bool) {
 	if off < 0 || off+2 > len(b) {
 		return 0, false

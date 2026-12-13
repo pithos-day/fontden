@@ -14,6 +14,7 @@ import (
 	"github.com/pithos-day/fontden/internal/fetch"
 	"github.com/pithos-day/fontden/internal/manifest"
 	"github.com/pithos-day/fontden/internal/selection"
+	"github.com/pithos-day/fontden/internal/sfnt"
 )
 
 // AddOptions は add の引数。
@@ -191,7 +192,9 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 	}
 
 	// フォントを平らに置く。名前がぶつかったものだけ相対パスを保つ。
+	// URL から落とした単体のフォントは、PostScript 名から名前を付ける。
 	fontDir := filepath.Join(stage, "fonts")
+	urlFont := e.Source.Type == manifest.SourceURL && !archive.IsZip(original)
 	count := map[string]int{}
 	for _, c := range res.Selected {
 		count[path.Base(c.Rel)]++
@@ -200,6 +203,12 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 		name := path.Base(c.Rel)
 		if count[name] > 1 {
 			name = c.Rel
+		}
+		if urlFont {
+			if n := psFileName(c.Path, name); n != name {
+				a.logf("URL から付いた名前 %s の代わりに、PostScript 名から %s とします", name, n)
+				name = n
+			}
 		}
 		if err := fetch.CopyFile(c.Path, filepath.Join(fontDir, filepath.FromSlash(name))); err != nil {
 			return nil, err
@@ -288,4 +297,27 @@ func (a *App) rollback(id string) {
 	for _, p := range []string{a.Paths.Fonts(id), a.Paths.Sources(id), a.Paths.Licenses(id)} {
 		os.RemoveAll(p)
 	}
+}
+
+// psFileName は、フォントの PostScript 名に元の拡張子を付けた名前を返す。
+// URL の末尾は Google Fonts（fonts.gstatic.com）のように意味のない文字列のことがあるので、
+// URL から落とした単体のフォントに使う。PostScript 名が読めなければ fallback を返す。
+func psFileName(p, fallback string) string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return fallback
+	}
+	// PostScript 名に使える文字（ASCII の 33〜126 から [](){}<>/% を除く）だけを残す。
+	// \ もパスの区切りになりうるので外す。
+	n := strings.Map(func(r rune) rune {
+		if r < 33 || r > 126 || strings.ContainsRune(`[](){}<>/%\`, r) {
+			return -1
+		}
+		return r
+	}, sfnt.PostScriptName(b))
+	n = strings.TrimLeft(n, "-.")
+	if n == "" {
+		return fallback
+	}
+	return n + path.Ext(fallback)
 }

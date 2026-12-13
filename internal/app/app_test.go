@@ -281,6 +281,26 @@ func TestAddURLUsesPreviewCache(t *testing.T) {
 	}
 }
 
+// Google Fonts のように URL の末尾が意味のない名前なら、PostScript 名から名前を付ける。
+// 元のファイルは URL の名前のまま保管し、先頭の - だけを外す。
+func TestAddURLNamesFontByPostScriptName(t *testing.T) {
+	h := setup(t)
+	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(testutil.GoBold)
+	}))
+	defer srv3.Close()
+	if err := h.Add(AddOptions{Input: srv3.URL + "/s/go/v1/-F6qfid3KC8pdMyzR0qRyF.ttf", ID: "go-bold"}); err != nil {
+		t.Fatal(err)
+	}
+	e := h.manifest(t).Entries["go-bold"]
+	if e.Original != "sources/go-bold/F6qfid3KC8pdMyzR0qRyF.ttf" || len(e.Files) != 1 || e.Files[0] != "Go-Bold.ttf" {
+		t.Fatalf("entry = %+v", e)
+	}
+	if _, err := os.Stat(filepath.Join(h.Paths.Fonts("go-bold"), "Go-Bold.ttf")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAddValidation(t *testing.T) {
 	h := setup(t)
 	cases := []AddOptions{

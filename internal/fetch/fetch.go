@@ -112,8 +112,10 @@ func fileName(resp *http.Response, orig *url.URL) string {
 	return "download"
 }
 
+// safeName はファイル名として使える名前にする。使えなければ空を返す。
+// 先頭の - は、シェルでコマンドのオプションと取り違えられるので外す。
 func safeName(n string) string {
-	n = filepath.Base(strings.ReplaceAll(n, "\\", "/"))
+	n = strings.TrimLeft(filepath.Base(strings.ReplaceAll(n, "\\", "/")), "-")
 	if n == "." || n == ".." || n == "/" || n == "" || strings.HasPrefix(n, ".") {
 		return ""
 	}

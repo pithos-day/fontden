@@ -77,3 +77,18 @@ func TestParseRealFont(t *testing.T) {
 		t.Fatal("短いデータが通りました")
 	}
 }
+
+func TestPostScriptName(t *testing.T) {
+	if n := PostScriptName(testutil.GoRegular); n != "GoRegular" {
+		t.Errorf("Go Regular = %q", n)
+	}
+	if n := PostScriptName(testutil.WOFF(testutil.GoRegular)); n != "GoRegular" {
+		t.Errorf("woff = %q", n)
+	}
+	if n := PostScriptName(synth()); n != "" {
+		t.Errorf("name テーブルがないのに %q", n)
+	}
+	if n := PostScriptName([]byte("wOF2xxxxxxxxxxxx")); n != "" {
+		t.Errorf("woff2 = %q", n)
+	}
+}

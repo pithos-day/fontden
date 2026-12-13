@@ -38,7 +38,8 @@ $XDG_CACHE_HOME/fontden/<URL の SHA-256>/             # preview で落とした
 - 取り出す形式は ttf / otf / ttc / otc / woff / woff2。zip 以外のアーカイブは扱わない。zip かどうかは中身の先頭で判定する。
 - `http://` / `https://` で始まれば URL、それ以外はローカルのパスとして扱う。
 - URL はいったんキャッシュに落とし、add が成功したときだけキャッシュを消す。preview で落としたものがあれば落とし直さない。
-- ファイル名は Content-Disposition、指定した URL、リダイレクト後の URL の順に決める。
+- ファイル名は Content-Disposition、指定した URL、リダイレクト後の URL の順に決める。先頭の `-` は外す。
+- URL から落とした単体のフォントは、PostScript 名に元の拡張子を付けた名前（例: `ShipporiAntique-Regular.ttf`）で `fonts/` に置く。Google Fonts のように URL の末尾が意味のない文字列でも、読める名前になる。PostScript 名が読めなければ（woff2 など）URL から付いた名前を使う。`sources/` の元のファイルは URL から付いた名前のまま。
 - フォントは `fonts/fontden/<id>/` の直下に置く。ファイル名がぶつかったときだけ zip 内の相対パスを保つ。
 - zip のエントリ名が UTF-8 でなければ Shift_JIS として読む。`..` や絶対パスを含む zip は拒否する。
 - 途中で止まったときは何も残さない。
