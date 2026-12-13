@@ -169,11 +169,12 @@ func Select(cands []Candidate, include, exclude []string) (Result, error) {
 // Conflicts は候補の（ファミリー名, スタイル）が installed と重なるものを返す。
 // 返す文字列は「候補の相対パス: 名前（既存ファイル）」の形。
 func Conflicts(cands []Candidate, installed []fc.Pattern) []string {
-	owner := map[fc.Name]string{}
+	type hit struct{ file, display string }
+	owner := map[fc.Name]hit{}
 	for _, p := range installed {
 		for _, n := range p.Names() {
 			if _, ok := owner[n]; !ok {
-				owner[n] = p.File
+				owner[n] = hit{p.File, p.Display()}
 			}
 		}
 	}
@@ -181,12 +182,12 @@ func Conflicts(cands []Candidate, installed []fc.Pattern) []string {
 	for _, c := range cands {
 		seen := map[string]bool{}
 		for _, n := range c.Names() {
-			f, ok := owner[n]
-			if !ok || seen[f] {
+			h, ok := owner[n]
+			if !ok || seen[h.file] {
 				continue
 			}
-			seen[f] = true
-			out = append(out, fmt.Sprintf("%s: %s（%s）", c.Rel, n, f))
+			seen[h.file] = true
+			out = append(out, fmt.Sprintf("%s: %s（%s）", c.Rel, h.display, h.file))
 		}
 	}
 	return out
