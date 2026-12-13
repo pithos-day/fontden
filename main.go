@@ -30,8 +30,11 @@ type multi []string
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
-// parse はフラグと位置引数を、順番を問わずに読む。
+// parse はフラグと位置引数を、順番を問わずに読む。-- より後ろはすべて位置引数にする。
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	// fs.Parse は -- を自分で取り除くので、位置引数の後ろにある -- を見分けられない。
+	// 先に -- で分けてから、前だけをフラグとして読む。
+	args, rest := splitDashDash(fs, args)
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
@@ -39,14 +42,34 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return pos, nil
-		}
-		if args[0] == "--" {
-			return append(pos, args[1:]...), nil
+			return append(pos, rest...), nil
 		}
 		pos = append(pos, args[0])
 		args = args[1:]
 	}
+}
+
+// splitDashDash は args を、最初の -- より前と後ろに分ける。
+// --name -- のように、フラグの値として渡した -- では分けない。
+func splitDashDash(fs *flag.FlagSet, args []string) (before, after []string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return args[:i], args[i+1:]
+		}
+		if len(a) < 2 || a[0] != '-' || strings.Contains(a, "=") {
+			continue
+		}
+		f := fs.Lookup(strings.TrimLeft(a, "-"))
+		if f == nil {
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		i++ // 次の引数はこのフラグの値
+	}
+	return args, nil
 }
 
 // parseN は parse して、位置引数がちょうど n 個でなければ msg のエラーを返す。
