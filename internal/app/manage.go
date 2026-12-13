@@ -50,15 +50,8 @@ func (a *App) Edit(o EditOptions) error {
 	if o.License == "" && len(o.LicenseFiles) == 0 {
 		return errors.New("--license か --license-file を指定してください")
 	}
-	if o.License != "" {
-		if err := validLicense(o.License); err != nil {
-			return err
-		}
-	}
-	for _, lf := range o.LicenseFiles {
-		if st, err := os.Stat(lf); err != nil || !st.Mode().IsRegular() {
-			return fmt.Errorf("ライセンスファイル %s を読めません", lf)
-		}
+	if err := validateLicenseOptions(o.License, o.LicenseFiles); err != nil {
+		return err
 	}
 	err := a.withManifest(func(m *manifest.Manifest) error {
 		e, ok := m.Entries[o.ID]

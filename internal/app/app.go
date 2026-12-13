@@ -4,6 +4,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"time"
 
@@ -33,6 +34,21 @@ var licensePattern = regexp.MustCompile(`^[A-Za-z0-9.\-+:() ]+$`)
 func validLicense(expr string) error {
 	if !licensePattern.MatchString(expr) {
 		return fmt.Errorf("ライセンス %q は SPDX 式として使えない文字を含んでいます（独自ライセンスは LicenseRef-<名前> と書きます）", expr)
+	}
+	return nil
+}
+
+// validateLicenseOptions は --license と --license-file を確かめる。
+func validateLicenseOptions(license string, licenseFiles []string) error {
+	if license != "" {
+		if err := validLicense(license); err != nil {
+			return err
+		}
+	}
+	for _, lf := range licenseFiles {
+		if st, err := os.Stat(lf); err != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("ライセンスファイル %s を読めません", lf)
+		}
 	}
 	return nil
 }

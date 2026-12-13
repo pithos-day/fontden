@@ -35,18 +35,11 @@ func (a *App) Add(o AddOptions) error {
 	if err := manifest.ValidID(o.ID); err != nil {
 		return err
 	}
-	if o.License != "" {
-		if err := validLicense(o.License); err != nil {
-			return err
-		}
+	if err := validateLicenseOptions(o.License, o.LicenseFiles); err != nil {
+		return err
 	}
 	if err := selection.ValidateGlobs(append(append([]string{}, o.Include...), o.Exclude...)); err != nil {
 		return err
-	}
-	for _, lf := range o.LicenseFiles {
-		if st, err := os.Stat(lf); err != nil || !st.Mode().IsRegular() {
-			return fmt.Errorf("ライセンスファイル %s を読めません", lf)
-		}
 	}
 	if !fetch.IsURL(o.Input) {
 		abs, err := filepath.Abs(o.Input)
