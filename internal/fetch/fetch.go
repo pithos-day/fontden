@@ -1,4 +1,4 @@
-// Package fetch は URL からファイルを落とし、preview 用のキャッシュを扱う。
+// Package fetch は URL からファイルを落とし、add / preview が共有するキャッシュを扱う。
 package fetch
 
 import (

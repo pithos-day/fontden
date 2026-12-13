@@ -56,7 +56,7 @@ func (p Paths) FontsRoot() string { return filepath.Join(p.DataHome, "fonts", "f
 // Fonts はエントリのフォントを置くディレクトリ。
 func (p Paths) Fonts(id string) string { return filepath.Join(p.FontsRoot(), id) }
 
-// Cache は preview で落としたファイルのキャッシュのディレクトリ。
+// Cache は add / preview で URL から落としたファイルのキャッシュのディレクトリ。
 func (p Paths) Cache() string { return filepath.Join(p.CacheHome, "fontden") }
 
 // Rel は Root からの相対パスを返す（マニフェストに書く形）。
