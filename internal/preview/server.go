@@ -1,0 +1,106 @@
+// Package preview はフォントを見比べるページを 127.0.0.1 で配信する。
+package preview
+
+import (
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"net"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/pithos-day/fontden/internal/sfnt"
+)
+
+//go:embed web
+var webFS embed.FS
+
+// Font はページに出す 1 つのフォントファイル。
+type Font struct {
+	ID       int         `json:"id"`
+	Group    string      `json:"group"` // エントリの ID や、入力の名前
+	File     string      `json:"file"`  // 入力の中の相対パス
+	Family   string      `json:"family"`
+	Style    string      `json:"style"`
+	Format   string      `json:"format"`
+	Variable bool        `json:"variable"`
+	Features []string    `json:"features"`
+	Axes     []sfnt.Axis `json:"axes"`
+	// Guessed は機能の一覧をフォントから読めず、よく使うものを並べただけのとき true。
+	Guessed bool   `json:"guessed"`
+	Path    string `json:"-"`
+}
+
+var mimeTypes = map[string]string{
+	".ttf": "font/ttf", ".otf": "font/otf", ".ttc": "font/collection", ".otc": "font/collection",
+	".woff": "font/woff", ".woff2": "font/woff2",
+}
+
+// Server は preview の HTTP サーバー。
+type Server struct {
+	fonts []Font
+	ln    net.Listener
+	addr  string
+}
+
+// Listen は 127.0.0.1 の空いているポートで待ち受ける。
+func Listen(fonts []Font) (*Server, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	return &Server{fonts: fonts, ln: ln, addr: ln.Addr().String()}, nil
+}
+
+// New は待ち受けずに Server を作る（テスト用）。
+func New(fonts []Font, addr string) *Server { return &Server{fonts: fonts, addr: addr} }
+
+// URL はページの URL。
+func (s *Server) URL() string { return "http://" + s.addr + "/" }
+
+// Serve はリクエストを受け付ける。
+func (s *Server) Serve() error { return http.Serve(s.ln, s.Handler()) }
+
+// Close は待ち受けをやめる。
+func (s *Server) Close() error { return s.ln.Close() }
+
+// Handler はページ・フォント一覧・フォントを返すハンドラー。
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	web, _ := fs.Sub(webFS, "web")
+	mux.Handle("GET /", http.FileServerFS(web))
+	mux.HandleFunc("GET /api/fonts", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(s.fonts)
+	})
+	mux.HandleFunc("GET /font/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil || id < 0 || id >= len(s.fonts) {
+			http.NotFound(w, r)
+			return
+		}
+		f := s.fonts[id]
+		if ct, ok := mimeTypes[strings.ToLower(filepath.Ext(f.Path))]; ok {
+			w.Header().Set("Content-Type", ct)
+		}
+		http.ServeFile(w, r, f.Path)
+	})
+	return s.guard(mux)
+}
+
+// guard は、別のホスト名で来たリクエスト（DNS リバインディング）を断る。
+func (s *Server) guard(h http.Handler) http.Handler {
+	_, port, _ := net.SplitHostPort(s.addr)
+	ok := map[string]bool{"127.0.0.1:" + port: true, "localhost:" + port: true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !ok[r.Host] {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h.ServeHTTP(w, r)
+	})
+}

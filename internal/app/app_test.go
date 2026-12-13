@@ -336,3 +336,51 @@ func TestOrphans(t *testing.T) {
 		t.Fatalf("orphans:\n%s\nwant:\n%s", h.out, want)
 	}
 }
+
+func TestPreviewFonts(t *testing.T) {
+	h := setup(t)
+	zip := goZip(t, t.TempDir())
+	if err := h.Add(AddOptions{Input: zip, ID: "go", License: "BSD-3-Clause"}); err != nil {
+		t.Fatal(err)
+	}
+	// 入れる前の URL（キャッシュに落とす）とローカルのファイル。
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(testutil.WOFF(testutil.GoItalic))
+	}))
+	defer srv.Close()
+	u := srv.URL + "/Go-Italic.woff"
+	dir := t.TempDir()
+	zip2 := filepath.Join(dir, "two.zip")
+	testutil.Zip(t, zip2, map[string][]byte{"a/Go-Italic.ttf": testutil.GoItalic, "b/Go-Italic.woff": testutil.WOFF(testutil.GoItalic)})
+
+	fonts, cleanup, err := h.PreviewFonts([]string{"go", u, zip2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range fonts {
+		got = append(got, f.Group+":"+f.File+":"+f.Family+" "+f.Style+":"+f.Format)
+	}
+	want := "go:Go-Bold.ttf:Go Bold:ttf|go:Go-Regular.ttf:Go Regular:ttf|Go-Italic.woff:Go-Italic.woff:Go Italic:woff|two.zip:a/Go-Italic.ttf:Go Italic:ttf"
+	if strings.Join(got, "|") != want {
+		t.Fatalf("fonts:\n%s\nwant:\n%s", strings.Join(got, "|"), want)
+	}
+	if fetch.Cached(h.Paths.Cache(), u) == "" {
+		t.Fatal("URL がキャッシュにありません")
+	}
+	tmp := filepath.Dir(filepath.Dir(fonts[3].Path))
+	cleanup()
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Fatalf("一時ディレクトリ %s が残っています", tmp)
+	}
+
+	// 引数なしなら全エントリ。
+	fonts, cleanup, err = h.PreviewFonts(nil)
+	cleanup()
+	if err != nil || len(fonts) != 2 {
+		t.Fatalf("%v %d", err, len(fonts))
+	}
+	if _, _, err := h.PreviewFonts([]string{"nope"}); err == nil {
+		t.Fatal("存在しない ID が通りました")
+	}
+}

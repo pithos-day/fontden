@@ -1,0 +1,175 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/pithos-day/fontden/internal/archive"
+	"github.com/pithos-day/fontden/internal/fetch"
+	"github.com/pithos-day/fontden/internal/manifest"
+	"github.com/pithos-day/fontden/internal/preview"
+	"github.com/pithos-day/fontden/internal/selection"
+	"github.com/pithos-day/fontden/internal/sfnt"
+)
+
+// woff2 などで機能を読めないときに出す、よく使う機能。
+var commonFeatures = []string{
+	"calt", "case", "dlig", "frac", "kern", "liga", "lnum", "onum", "palt", "pnum",
+	"salt", "smcp", "ss01", "ss02", "ss03", "ss04", "ss05", "tnum", "zero",
+}
+
+// Preview はフォントを見比べるページを開き、Ctrl-C まで配信する。
+func (a *App) Preview(args []string, open bool) error {
+	fonts, cleanup, err := a.PreviewFonts(args)
+	defer cleanup()
+	if err != nil {
+		return err
+	}
+	if len(fonts) == 0 {
+		return errors.New("プレビューするフォントがありません")
+	}
+	srv, err := preview.Listen(fonts)
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve() }()
+	a.logf("%d ファイルをプレビューしています: %s", len(fonts), srv.URL())
+	a.logf("Ctrl-C で終了します")
+	if open {
+		cmd := exec.Command("xdg-open", srv.URL())
+		if err := cmd.Start(); err != nil {
+			a.logf("警告: xdg-open を起動できません: %v", err)
+		} else {
+			go cmd.Wait()
+		}
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sig)
+	select {
+	case <-sig:
+		return nil
+	case err := <-errc:
+		return err
+	}
+}
+
+// PreviewFonts は preview の引数からフォントの一覧を作る。
+// 返した cleanup で、zip を展開した一時ディレクトリを消す。
+func (a *App) PreviewFonts(args []string) ([]preview.Font, func(), error) {
+	var tmps []string
+	cleanup := func() {
+		for _, t := range tmps {
+			os.RemoveAll(t)
+		}
+	}
+	m, err := manifest.Load(a.Paths.Manifest())
+	if err != nil {
+		return nil, cleanup, err
+	}
+	if len(args) == 0 {
+		args = m.IDs()
+		if len(args) == 0 {
+			return nil, cleanup, errors.New("エントリがありません。URL かパスを指定してください")
+		}
+	}
+	var fonts []preview.Font
+	for _, arg := range args {
+		var group string
+		var files []archive.File
+		if e, ok := m.Entries[arg]; ok {
+			group = arg
+			for _, f := range e.Files {
+				files = append(files, archive.File{Rel: f, Path: filepath.Join(a.Paths.Fonts(arg), filepath.FromSlash(f))})
+			}
+		} else {
+			p := arg
+			if fetch.IsURL(arg) {
+				if p, err = fetch.FetchToCache(a.Paths.Cache(), arg, a.Log); err != nil {
+					return nil, cleanup, err
+				}
+			} else if _, err := os.Stat(p); err != nil {
+				return nil, cleanup, fmt.Errorf("%s はエントリの ID でも、読めるパスでもありません", arg)
+			}
+			tmp, err := os.MkdirTemp("", "fontden-preview-")
+			if err != nil {
+				return nil, cleanup, err
+			}
+			tmps = append(tmps, tmp)
+			all, err := archive.Open(p, tmp)
+			if err != nil {
+				return nil, cleanup, err
+			}
+			files = a.previewSelect(archive.Fonts(all))
+			group = filepath.Base(p)
+		}
+		for _, f := range files {
+			fonts = append(fonts, a.describe(len(fonts), group, f))
+		}
+	}
+	return fonts, cleanup, nil
+}
+
+// previewSelect は add と同じ規則で重複を除く。選べないときはすべて出す。
+func (a *App) previewSelect(files []archive.File) []archive.File {
+	var cands []selection.Candidate
+	for _, f := range files {
+		ps, err := a.Prober.Query(f.Path)
+		if err != nil {
+			continue
+		}
+		cands = append(cands, selection.Candidate{Rel: f.Rel, Path: f.Path, Patterns: ps})
+	}
+	res, err := selection.Select(cands, nil, nil)
+	if err != nil {
+		return files
+	}
+	var out []archive.File
+	for _, c := range res.Selected {
+		out = append(out, archive.File{Rel: c.Rel, Path: c.Path})
+	}
+	return out
+}
+
+func (a *App) describe(id int, group string, f archive.File) preview.Font {
+	pf := preview.Font{
+		ID: id, Group: group, File: f.Rel, Path: f.Path,
+		Format:   strings.TrimPrefix(strings.ToLower(path.Ext(f.Rel)), "."),
+		Family:   strings.TrimSuffix(path.Base(f.Rel), path.Ext(f.Rel)),
+		Features: []string{}, Axes: []sfnt.Axis{},
+	}
+	if ps, err := a.Prober.Query(f.Path); err == nil && len(ps) > 0 {
+		p := ps[0]
+		if len(p.Families) > 0 {
+			pf.Family = p.Families[0]
+		}
+		if len(p.Styles) > 0 {
+			pf.Style = p.Styles[0]
+		}
+		for _, q := range ps {
+			pf.Variable = pf.Variable || q.Variable
+		}
+	}
+	b, err := os.ReadFile(f.Path)
+	if err == nil {
+		if info, err := sfnt.Parse(b); err == nil {
+			pf.Features = info.Features
+			if info.Axes != nil {
+				pf.Axes = info.Axes
+			}
+		} else {
+			pf.Features = commonFeatures
+			pf.Guessed = true
+		}
+	}
+	return pf
+}

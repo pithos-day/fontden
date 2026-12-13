@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fontden preview</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>fontden <span>preview</span></h1>
+  <div class="controls">
+    <label class="text">
+      <span>テキスト</span>
+      <textarea id="text" rows="2" spellcheck="false"></textarea>
+    </label>
+    <div class="presets" id="presets"></div>
+    <label class="range">
+      <span>サイズ <output id="size-out"></output></span>
+      <input id="size" type="range" min="8" max="200" value="48">
+    </label>
+    <label class="range">
+      <span>行の高さ <output id="lh-out"></output></span>
+      <input id="lh" type="range" min="0.8" max="2.4" step="0.05" value="1.4">
+    </label>
+    <label class="range">
+      <span>字間 <output id="ls-out"></output></span>
+      <input id="ls" type="range" min="-0.1" max="0.5" step="0.01" value="0">
+    </label>
+    <div class="toggles">
+      <label><input id="vertical" type="checkbox"> 縦書き</label>
+      <label><input id="only-picked" type="checkbox"> 選んだものだけ</label>
+      <label><input id="grid" type="checkbox"> 2 列</label>
+      <input id="filter" type="search" placeholder="名前で絞る">
+    </div>
+  </div>
+</header>
+<main id="fonts" class="fonts"></main>
+<template id="card">
+  <article class="card">
+    <header>
+      <label class="pick"><input type="checkbox"></label>
+      <div class="name">
+        <strong class="family"></strong>
+        <span class="meta"></span>
+      </div>
+      <span class="badges"></span>
+    </header>
+    <div class="sample" contenteditable="plaintext-only" spellcheck="false"></div>
+    <details>
+      <summary>OpenType の機能と軸</summary>
+      <div class="axes"></div>
+      <div class="features"></div>
+      <p class="css"><code></code></p>
+    </details>
+  </article>
+</template>
+<script src="app.js"></script>
+</body>
+</html>
