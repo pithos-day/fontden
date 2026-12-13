@@ -8,9 +8,11 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/pithos-day/fontden/internal/archive"
 	"github.com/pithos-day/fontden/internal/fc"
 	"github.com/pithos-day/fontden/internal/manifest"
 	"github.com/pithos-day/fontden/internal/paths"
+	"github.com/pithos-day/fontden/internal/selection"
 )
 
 // App はコマンドの実行に必要なものをまとめる。テストでは差し替える。
@@ -51,6 +53,23 @@ func validateLicenseOptions(license string, licenseFiles []string) error {
 		}
 	}
 	return nil
+}
+
+// candidates は fontconfig で読めるフォントを選択の候補にする。
+// 読めないものは外し、warn なら警告を出す。
+func (a *App) candidates(files []archive.File, warn bool) []selection.Candidate {
+	var cands []selection.Candidate
+	for _, f := range files {
+		ps, err := a.Prober.Query(f.Path)
+		if err != nil {
+			if warn {
+				a.logf("警告: %s を読めないので外します: %v", f.Rel, err)
+			}
+			continue
+		}
+		cands = append(cands, selection.Candidate{Rel: f.Rel, Path: f.Path, Patterns: ps})
+	}
+	return cands
 }
 
 // withManifest はロックを取ってマニフェストを読み、fn を呼ぶ。

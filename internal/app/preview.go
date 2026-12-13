@@ -121,15 +121,7 @@ func (a *App) PreviewFonts(args []string) ([]preview.Font, func(), error) {
 
 // previewSelect は add と同じ規則で重複を除く。選べないときはすべて出す。
 func (a *App) previewSelect(files []archive.File) []archive.File {
-	var cands []selection.Candidate
-	for _, f := range files {
-		ps, err := a.Prober.Query(f.Path)
-		if err != nil {
-			continue
-		}
-		cands = append(cands, selection.Candidate{Rel: f.Rel, Path: f.Path, Patterns: ps})
-	}
-	res, err := selection.Select(cands, nil, nil)
+	res, err := selection.Select(a.candidates(files, false), nil, nil)
 	if err != nil {
 		return files
 	}

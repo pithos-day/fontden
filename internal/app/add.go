@@ -154,16 +154,7 @@ func (a *App) stage(o AddOptions, stage string) (*manifest.Entry, error) {
 	if len(fonts) == 0 {
 		return nil, errors.New("フォント（ttf / otf / ttc / otc / woff / woff2）が見つかりません")
 	}
-	var cands []selection.Candidate
-	for _, f := range fonts {
-		ps, err := a.Prober.Query(f.Path)
-		if err != nil {
-			a.logf("警告: %s を読めないので外します: %v", f.Rel, err)
-			continue
-		}
-		cands = append(cands, selection.Candidate{Rel: f.Rel, Path: f.Path, Patterns: ps})
-	}
-	res, err := selection.Select(cands, o.Include, o.Exclude)
+	res, err := selection.Select(a.candidates(fonts, true), o.Include, o.Exclude)
 	for _, l := range res.Log {
 		a.logf("%s", l)
 	}
