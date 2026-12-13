@@ -94,11 +94,14 @@ var format = "%{file}" + rs + "%{index}" + rs + "%{variable}" + rs +
 	"%{[]family{%{family}" + us + "}}" + rs + "%{[]style{%{style}" + us + "}}" + rs +
 	"%{[]familylang{%{familylang}" + us + "}}" + rs + "%{[]stylelang{%{stylelang}" + us + "}}\n"
 
+// formatFields は format が 1 行に出す項目の数。
+const formatFields = 7
+
 func parse(out []byte) []Pattern {
 	var ps []Pattern
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Split(line, rs)
-		if len(f) != 7 {
+		if len(f) != formatFields {
 			continue
 		}
 		idx, _ := strconv.Atoi(f[1])
