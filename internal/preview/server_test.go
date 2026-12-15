@@ -34,7 +34,7 @@ func TestHandler(t *testing.T) {
 		t.Fatalf("/: %d", res.StatusCode)
 	}
 	// 外部のリソースを読まない。
-	for _, f := range []string{"/", "/app.js", "/style.css"} {
+	for _, f := range []string{"/", "/app.js", "/theme.js", "/style.css"} {
 		b, _ := io.ReadAll(get(t, h, host, f).Body)
 		if strings.Contains(string(b), "http://") || strings.Contains(string(b), "https://") || strings.Contains(string(b), "//cdn") {
 			t.Errorf("%s が外部の URL を含んでいます", f)
