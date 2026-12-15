@@ -4,9 +4,15 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 ### Added
 
 - `preview`: ページの右上にライト / ダークテーマの切り替えボタンを置く。選んだテーマは次に開いたときも使い、選ぶまでは OS の設定に従う。
+
+### Fixed
+
+- `preview`: GSUB / GPOS のないフォントを開くと、そのフォントのカードで機能の一覧を組み立てられずにエラーになっていたのを直す。
 
 ## [0.2.0] - 2026-12-14
 
@@ -43,6 +49,7 @@
 - `preview`: `127.0.0.1` で HTTP サーバーを立ててブラウザでフォントを見比べる。入れる前の URL・パスも渡せ、URL はキャッシュして add で使い回す。OpenType の機能と可変フォントの軸を触れる。
 - `orphans`: fontconfig が見るフォントのうち、マニフェストにも xbps のパッケージにも載っていないものを一覧にする。`/var/db/xbps/.*-files.plist` をまとめて読む。
 
-[Unreleased]: https://github.com/pithos-day/fontden/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pithos-day/fontden/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pithos-day/fontden/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pithos-day/fontden/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pithos-day/fontden/releases/tag/v0.1.0
