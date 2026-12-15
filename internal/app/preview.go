@@ -177,7 +177,9 @@ func (a *App) describe(index int, group string, f archive.File) preview.Font {
 	b, err := os.ReadFile(f.Path)
 	if err == nil {
 		if info, err := sfnt.Parse(b); err == nil {
-			pf.Features = info.Features
+			if info.Features != nil {
+				pf.Features = info.Features
+			}
 			if info.Axes != nil {
 				pf.Axes = info.Axes
 			}
